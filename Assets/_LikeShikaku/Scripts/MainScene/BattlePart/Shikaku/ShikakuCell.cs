@@ -1,5 +1,6 @@
 using MainScene.BattlePart.Configs;
 using TMPro;
+using MainScene.BattlePart.UI;
 using UnityEngine;
 
 namespace MainScene.BattlePart.Shikaku
@@ -26,6 +27,10 @@ namespace MainScene.BattlePart.Shikaku
         private BattleSettings m_settings;
         private Color m_deployedColor;
         private int m_lastRevision = -1;
+        private bool m_deployed;
+        private float m_deployTime;
+        private Vector3 m_soldierScale;
+        private float m_errorStarted;
         public void Init(int row, int col, Color normalColor, Color previewColor, Color successColor, Color errorColor)
         {
             Row = row;
@@ -37,6 +42,8 @@ namespace MainScene.BattlePart.Shikaku
             m_deployedColor = successColor;
             m_lastRevision = -1;
             m_error = errorColor;
+            m_deployed = false;
+            m_deployTime = -10;
             if (!m_original)
             {
                 m_original = GetComponent<SpriteRenderer>();
@@ -54,6 +61,11 @@ namespace MainScene.BattlePart.Shikaku
 
             m_original.enabled = false;
             m_soldier.enabled = m_flag.enabled = false;
+            m_soldier.sprite = null;
+            m_soldierScale = Vector3.one;
+            m_soldier.transform.localScale = Vector3.one;
+            m_tile.transform.localPosition = Vector3.zero;
+            m_flag.transform.localRotation = Quaternion.identity;
             m_soldier.color = m_flag.color = Color.white;
             m_orderText.color = new Color(.1f, .08f, .04f);
             m_orderText.text = m_targetText.text = "";
@@ -126,6 +138,11 @@ namespace MainScene.BattlePart.Shikaku
             {
                 m_lastRevision = model.Revision;
                 int region = model.RegionAt(new GridCell(Row, Col));
+                if (m_deployed)
+                {
+                    m_soldier.transform.localScale = m_soldierScale;
+                }
+
                 Sprite sprite = null;
                 m_deployedColor = m_success;
                 m_soldier.color = Color.white;
@@ -145,6 +162,13 @@ namespace MainScene.BattlePart.Shikaku
                     Fit(m_soldier, m_size.x * .62f, m_size.y * .5f);
                 }
 
+                if (sprite && !m_deployed)
+                {
+                    m_deployTime = Time.unscaledTime + (Row + Col) * .012f;
+                }
+
+                m_deployed = sprite != null;
+                m_soldierScale = m_soldier.transform.localScale;
                 m_soldier.enabled = sprite;
                 m_soldier.transform.localPosition = new Vector3(m_size.x * .1f, -m_size.y * .22f, -.02f);
             }
@@ -152,10 +176,33 @@ namespace MainScene.BattlePart.Shikaku
             ChangeStatus(model.GetCellStatus(Row, Col));
             bool teaching = model.InLesson && model.CurrentLesson.hasTarget && model.CurrentLesson.target.Equals(new GridCell(Row, Col));
             m_targetText.text = teaching ? ">" : "";
+            bool reduced = GamePreferences.ReducedMotion;
+            float errorAge = Time.unscaledTime - m_errorStarted;
+            float shake = !reduced && NowStatus == E_ShikakuCellStatus.Error ? Mathf.Sin(errorAge * 65) * Mathf.Max(0, 1 - errorAge / .32f) * m_size.x * .045f : 0;
+            m_tile.transform.localPosition = new Vector3(shake, 0, 0);
+            float t = reduced ? 1 : Mathf.Clamp01((Time.unscaledTime - m_deployTime) / .28f);
+            float pop = t < .75f ? Mathf.Lerp(.2f, 1.13f, t / .75f) : Mathf.Lerp(1.13f, 1, (t - .75f) / .25f);
+            if (m_deployed)
+            {
+                m_soldier.transform.localScale = m_soldierScale * pop;
+            }
+
+            m_flag.transform.localRotation = Quaternion.Euler(0, 0, reduced ? 0 : Mathf.Sin(Time.unscaledTime * 2.2f + Row + Col) * 2);
+            if (teaching)
+            {
+                var color = m_targetText.color;
+                color.a = reduced ? 1 : .65f + .35f * Mathf.Sin(Time.unscaledTime * 4);
+                m_targetText.color = color;
+            }
         }
 
         public void ChangeStatus(E_ShikakuCellStatus status)
         {
+            if (status == E_ShikakuCellStatus.Error && NowStatus != status)
+            {
+                m_errorStarted = Time.unscaledTime;
+            }
+
             NowStatus = status;
             SetStatus(status);
         }

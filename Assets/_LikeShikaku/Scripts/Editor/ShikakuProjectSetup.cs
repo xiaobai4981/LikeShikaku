@@ -25,12 +25,12 @@ namespace LikeShikaku.Editor
 
         private static void Initialize()
         {
-            if (EditorApplication.isPlayingOrWillChangePlaymode || SessionState.GetBool("Shikaku.AssetsReady.v3", false))
+            if (EditorApplication.isPlayingOrWillChangePlaymode || SessionState.GetBool("Shikaku.AssetsReady.v4", false))
             {
                 return;
             }
 
-            SessionState.SetBool("Shikaku.AssetsReady.v3", true);
+            SessionState.SetBool("Shikaku.AssetsReady.v4", true);
             EnsureAssets();
         }
 
@@ -60,6 +60,27 @@ namespace LikeShikaku.Editor
 
                 database.SetLevels(configs);
                 AssetDatabase.CreateAsset(database, DatabasePath);
+            }
+
+            var existingIds = new HashSet<string>(database.Levels.Where(x => x != null).Select(x => x.levelId));
+            foreach (var data in existingIds.IsSupersetOf(Enumerable.Range(21, 40).Select(x => "campaign-" + x.ToString("D2"))) ? new List<ShikakuLevelData>() : ShikakuCampaign.CreateDefault().Where(x => x.id.StartsWith("campaign-")))
+            {
+                if (existingIds.Contains(data.id))
+                {
+                    continue;
+                }
+
+                string path = "Assets/_LikeShikaku/Resources/Shikaku/Levels/" + data.id + ".asset";
+                var config = AssetDatabase.LoadAssetAtPath<LevelConfig>(path);
+                if (!config)
+                {
+                    config = ScriptableObject.CreateInstance<LevelConfig>();
+                    config.SetData(data);
+                    AssetDatabase.CreateAsset(config, path);
+                }
+
+                database.AddLevel(config);
+                EditorUtility.SetDirty(database);
             }
 
             var settings = AssetDatabase.LoadAssetAtPath<BattleSettings>(SettingsPath);

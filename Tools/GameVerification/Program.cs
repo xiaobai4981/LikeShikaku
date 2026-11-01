@@ -31,7 +31,27 @@ internal static class Program
             }
 
             CheckPackagedLevels();
+            var firstDate = new DateTime(2026, 12, 15);
+            var fingerprints = new System.Collections.Generic.HashSet<string>();
+            for (int day = 0; day < 400; day++)
+            {
+                var date = firstDate.AddDays(day);
+                var daily = ShikakuCampaign.CreateDaily(date);
+                Assert(daily.Fingerprint() == ShikakuCampaign.CreateDaily(date.AddHours(23)).Fingerprint(), "Daily puzzle must be deterministic within a date");
+                Assert(fingerprints.Add(daily.Fingerprint()), "Daily puzzle must change across dates");
+                var solved = ShikakuSolver.Solve(daily, null, 1);
+                Assert(solved.solutions.Count == 1 && !solved.budgetExceeded, $"Daily puzzle {daily.id} must have a solution (budget={solved.budgetExceeded})");
+                var session = new ShikakuModel(daily);
+                foreach (var rect in solved.solutions[0])
+                {
+                    Assert(session.Submit(rect).IsValid, "Daily solution submission");
+                }
 
+                Assert(session.Status == E_ShikakuPlayStatus.Won, "Daily puzzle completion");
+                Assert(!new ShikakuModel(ShikakuCampaign.CreateDaily(date.AddDays(1))).Restore(session.Capture()), "Daily saves must not restore into another date");
+            }
+
+            Console.WriteLine("PASS 400 daily challenges across month/year boundaries: deterministic, solvable, completable and date-isolated");
             var level = ShikakuCampaign.CreateDefault()[0];
             var model = new ShikakuModel(level);
             var sim = new ShikakuSimulation(model);
@@ -87,12 +107,7 @@ internal static class Program
             foreach (Match cell in Regex.Matches(yaml, @"- position: \{x: (\d+), y: (\d+)\}\n    cellType: (\d+)\n    number: (\d+)\n    armyType: (\d+)"))
             {
                 Assert(cell.Groups[3].Value == "0", expected.id + " retired blocked cell");
-                level.clues.Add(new ArmyOrder
-                {
-                    cell = new GridCell(int.Parse(cell.Groups[1].Value), int.Parse(cell.Groups[2].Value)),
-                    area = int.Parse(cell.Groups[4].Value),
-                    unit = (E_ArmyType)int.Parse(cell.Groups[5].Value)
-                });
+                level.clues.Add(new ArmyOrder { cell = new GridCell(int.Parse(cell.Groups[1].Value), int.Parse(cell.Groups[2].Value)), area = int.Parse(cell.Groups[4].Value), unit = (E_ArmyType)int.Parse(cell.Groups[5].Value) });
             }
 
             Assert(level.Inspect().Count == 0, expected.id + " packaged configuration");
@@ -114,6 +129,6 @@ internal static class Program
             Assert(session.Status == E_ShikakuPlayStatus.Won && session.CoveredArea == level.rows * level.cols, expected.id + " packaged full coverage");
         }
 
-        Console.WriteLine("PASS all 20 packaged Unity levels match fallback data and complete the full board");
+        Console.WriteLine("PASS all 60 packaged Unity levels match fallback data and complete the full board");
     }
 }

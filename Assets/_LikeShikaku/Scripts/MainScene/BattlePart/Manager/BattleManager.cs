@@ -21,6 +21,8 @@ namespace MainScene.BattlePart.Manager
         private ShikakuSimulation m_shikakuSimulation;
         private ShikakuController m_shikakuController;
         private ShikakuProgressStore m_progress;
+        private ShikakuProgressStore m_campaignProgress;
+        private ShikakuProgressStore m_dailyProgress;
         private int m_notifiedVersion = -1;
         private int m_hintRevision = -1;
         private int m_hintStage;
@@ -30,6 +32,7 @@ namespace MainScene.BattlePart.Manager
         public ShikakuModel ShikakuModel => m_shikakuModel;
         public ShikakuSimulation ShikakuSimulation => m_shikakuSimulation;
         public ShikakuProgressStore Progress => m_progress;
+        public ShikakuProgressStore CampaignProgress => m_campaignProgress;
 
         public E_BattleStatus battleStatus = E_BattleStatus.Home;
         public event Action<BattleChangedEvent> Changed;
@@ -37,7 +40,9 @@ namespace MainScene.BattlePart.Manager
         public void Init(MainSceneGameMode gameMode)
         {
             m_gameMode = gameMode;
-            m_progress = new ShikakuProgressStore(gameMode.IsPlaytesting || gameMode.IsValidationRun);
+            m_campaignProgress = new ShikakuProgressStore(gameMode.IsPlaytesting || gameMode.IsValidationRun);
+            m_dailyProgress = new ShikakuProgressStore(gameMode.IsPlaytesting || gameMode.IsValidationRun, "Shikaku.KingdomFormation.Daily.v1");
+            m_progress = m_campaignProgress;
         }
 
         public UniTask NormalGameStart(LevelConfig config, ShikakuController controller, CancellationToken ct)
@@ -45,14 +50,16 @@ namespace MainScene.BattlePart.Manager
             return NormalGameStart(config.ToData(), controller, ct, true);
         }
 
-        public UniTask NormalGameStart(ShikakuLevelData data, ShikakuController controller, CancellationToken ct, bool restore = false)
+        public UniTask NormalGameStart(ShikakuLevelData data, ShikakuController controller, CancellationToken ct, bool restore = false, bool daily = false)
         {
             ct.ThrowIfCancellationRequested();
             // 先验证下一关的数据，再清理当前关卡。
             var nextModel = new ShikakuModel(data);
-            var saved = restore ? m_progress.Data.resume : null;
+            var nextProgress = daily ? m_dailyProgress : m_campaignProgress;
+            var saved = restore ? nextProgress.Data.resume : null;
             bool restored = saved != null && nextModel.Restore(saved);
             Clear();
+            m_progress = nextProgress;
             battleStatus = E_BattleStatus.Loading;
             try
             {

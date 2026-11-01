@@ -1,0 +1,58 @@
+{
+  "date": "2026-11-01",
+  "unity": "2022.3.62f3",
+  "sdkIncluded": false,
+  "campaign": {
+    "official": 60,
+    "preservedCustom": 1,
+    "playMode": {
+      "success": true,
+      "completedLevels": 61,
+      "message": "已从 BootScene 启动并完成 61 关，检查撤销、暂停、界面和结算。",
+      "errors": ""
+    }
+  },
+  "offlineRegression": {
+    "passed": true,
+    "dailyDates": 400,
+    "tests": "Docs/ReleaseRegression.txt"
+  },
+  "runtimeChecks": [
+    "BootScene启动与61关整盘通关",
+    "世界坐标框选、撤销、暂停、恢复、结算",
+    "选关章节前后翻页与UI射线可点击性",
+    "音效资源随包加载与设置菜单",
+    "每日挑战重试、通关及返回闯关",
+    "检查运行不写入正式闯关与每日存档"
+  ],
+  "compile": {
+    "editorErrors": 0,
+    "playerErrors": 0,
+    "existingCoreWarnings": 6
+  },
+  "screenshots": "Docs/Preview/",
+  "limits": [
+    "未安装或接入抖音SDK",
+    "普通WebGL构建不是抖音转换包",
+    "未进行手机真机性能和多指触屏验收",
+    "关卡难度需要结合玩家试玩继续调整"
+  ],
+  "localBuild": {
+    "success": true,
+    "platform": "WebGL",
+    "path": "D:\\UnityProject\\LikeShikaku\\Builds\\LocalReview\\WebGL",
+    "message": "Succeeded，错误数 0",
+    "date": "2026-11-01T15:31:40",
+    "bytes": 37492063,
+    "kind": "普通Unity WebGL验证包，非抖音转换包"
+  },
+  "browserReview": {
+    "passed": true,
+    "checks": [
+      "独立WebGL包经本地HTTP服务加载",
+      "中文首页与素材显示",
+      "自适应竖屏模板加载成功"
+    ],
+    "scope": "普通桌面浏览器；非手机真机验收"
+  }
+}

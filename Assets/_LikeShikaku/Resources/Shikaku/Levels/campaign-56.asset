@@ -1,0 +1,91 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f691ac225f36f9143b52be1696dd98c3, type: 3}
+  m_Name: campaign-56
+  m_EditorClassIdentifier: 
+  determinant: {x: 9, y: 9}
+  cellDatas:
+  - position: {x: 0, y: 0}
+    cellType: 0
+    number: 4
+    armyType: 2
+  - position: {x: 3, y: 8}
+    cellType: 0
+    number: 4
+    armyType: 2
+  - position: {x: 6, y: 1}
+    cellType: 0
+    number: 5
+    armyType: 3
+  - position: {x: 1, y: 7}
+    cellType: 0
+    number: 6
+    armyType: 4
+  - position: {x: 4, y: 0}
+    cellType: 0
+    number: 6
+    armyType: 2
+  - position: {x: 6, y: 7}
+    cellType: 0
+    number: 6
+    armyType: 2
+  - position: {x: 2, y: 2}
+    cellType: 0
+    number: 4
+    armyType: 3
+  - position: {x: 7, y: 5}
+    cellType: 0
+    number: 3
+    armyType: 2
+  - position: {x: 2, y: 3}
+    cellType: 0
+    number: 4
+    armyType: 1
+  - position: {x: 7, y: 0}
+    cellType: 0
+    number: 2
+    armyType: 2
+  - position: {x: 1, y: 5}
+    cellType: 0
+    number: 4
+    armyType: 3
+  - position: {x: 4, y: 6}
+    cellType: 0
+    number: 6
+    armyType: 4
+  - position: {x: 5, y: 4}
+    cellType: 0
+    number: 8
+    armyType: 1
+  - position: {x: 7, y: 1}
+    cellType: 0
+    number: 8
+    armyType: 2
+  - position: {x: 8, y: 8}
+    cellType: 0
+    number: 5
+    armyType: 3
+  - position: {x: 1, y: 1}
+    cellType: 0
+    number: 4
+    armyType: 4
+  - position: {x: 5, y: 0}
+    cellType: 0
+    number: 2
+    armyType: 1
+  levelId: "campaign-56"
+  title: "\u7b2c 56 \u5173 \u00b7 \u519b\u5e08\u4f1a\u8bd5"
+  briefing: "\u517c\u987e\u56e0\u6570\u4e0e\u63a5\u5e94\uff0c\u8ba9\u6bcf\u652f\u5f13\u9635\u90fd\u5f97\u5230\u6b65\u9635\u6216\u67aa\u9635\u62a4\u536b\u3002"
+  formation: 4
+  requireArcherSupport: 1
+  maximumErrors: 3
+  lessons: []

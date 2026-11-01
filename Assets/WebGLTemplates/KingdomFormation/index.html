@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#25342e">
+<title>{{{ PRODUCT_NAME }}}</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #17231e; color: #efddb6; font-family: system-ui, sans-serif; }
+body { display: flex; justify-content: center; align-items: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#unity-container { position: relative; width: min(100%, 56.25vh); height: 100%; background: #29372e; }
+@supports (height: 100dvh) { #unity-container { width: min(100%, 56.25dvh); } }
+#unity-canvas { width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+#loading, #failure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px; text-align: center; background: #29372e; }
+h1 { font-size: clamp(28px, 6vw, 40px); font-weight: 650; letter-spacing: .12em; margin: 0; }
+p { line-height: 1.8; margin: 0; font-size: 15px; }
+#track { width: 78%; height: 5px; background: #53604b; }
+#progress { height: 100%; width: 0; background: #dbb56b; transition: width .15s; }
+#failure[hidden] { display: none; }
+button { border: 1px solid #aa894c; background: #ddc695; color: #30291e; padding: 12px 30px; font: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<main id="unity-container">
+<canvas id="unity-canvas" width="720" height="1280" tabindex="0" aria-label="军师八阵图游戏画面"></canvas>
+<section id="loading" aria-live="polite"><h1>军师八阵图</h1><p>一阵一令，诸军相援</p><div id="track"><div id="progress"></div></div><p id="loading-label">正在整理军阵…</p></section>
+<section id="failure" hidden role="alert"><h1>暂未进入校场</h1><p>请检查网络连接后重试，或使用支持 WebGL 的浏览器打开。</p><button id="retry" type="button">重新加载</button></section>
+</main>
+<script>
+const canvas = document.getElementById('unity-canvas');
+const loading = document.getElementById('loading');
+const failure = document.getElementById('failure');
+function fail(error) { console.error(error); loading.style.display = 'none'; failure.hidden = false; }
+document.getElementById('retry').addEventListener('click', () => location.reload());
+const config = {
+  dataUrl: 'Build/{{{ DATA_FILENAME }}}',
+  frameworkUrl: 'Build/{{{ FRAMEWORK_FILENAME }}}',
+  codeUrl: 'Build/{{{ CODE_FILENAME }}}',
+#if SYMBOLS_FILENAME
+  symbolsUrl: 'Build/{{{ SYMBOLS_FILENAME }}}',
+#endif
+  streamingAssetsUrl: 'StreamingAssets',
+  companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+  productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+  productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+  devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  showBanner: (message, type) => { if (type === 'error') fail(message); else console.warn(message); }
+};
+const script = document.createElement('script');
+script.src = 'Build/{{{ LOADER_FILENAME }}}';
+script.onerror = () => fail('Unable to load game loader');
+script.onload = () => createUnityInstance(canvas, config, progress => {
+  document.getElementById('progress').style.width = Math.round(progress * 100) + '%';
+  document.getElementById('loading-label').textContent = '正在整理军阵… ' + Math.round(progress * 100) + '%';
+}).then(() => { loading.style.display = 'none'; canvas.focus(); }).catch(fail);
+document.body.appendChild(script);
+</script>
+</body>
+</html>

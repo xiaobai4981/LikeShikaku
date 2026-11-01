@@ -35,6 +35,7 @@ namespace MainScene.BattlePart.Shikaku
         private Vector3 m_oldCameraPosition;
         private bool m_hasCameraBackup;
         private Material m_lineMaterial;
+        private ShikakuEffects m_effects;
         private Vector2 m_screenSize;
         public Camera GameCamera => m_camera;
         public Transform MapRoot => m_mapRoot;
@@ -125,6 +126,10 @@ namespace MainScene.BattlePart.Shikaku
                 }
             }
 
+            var effectsObject = new GameObject("FormationEffects");
+            effectsObject.transform.SetParent(m_mapRoot, false);
+            m_effects = effectsObject.AddComponent<ShikakuEffects>();
+            m_effects.Init(gameMode, m_blockSpacing, m_shikakuCells[0].GetComponent<SpriteRenderer>());
             Physics2D.SyncTransforms();
             FitCamera();
             if (m_tipText)
@@ -150,9 +155,7 @@ namespace MainScene.BattlePart.Shikaku
                 FitCamera();
             }
 
-            ShikakuRect? selection = model.IsSelecting
-                ? ShikakuRect.Between(new GridCell(model.StartCell.x, model.StartCell.y), new GridCell(model.EndCell.x, model.EndCell.y))
-                : model.HintRectangle;
+            ShikakuRect? selection = model.IsSelecting ? ShikakuRect.Between(new GridCell(model.StartCell.x, model.StartCell.y), new GridCell(model.EndCell.x, model.EndCell.y)) : model.HintRectangle;
             Color? selectionColor = null;
             if (selection.HasValue)
             {
@@ -197,6 +200,7 @@ namespace MainScene.BattlePart.Shikaku
                 }
             }
 
+            m_effects?.Sync(model);
             m_lastResultVersion = model.ResultVersion;
         }
 
@@ -217,7 +221,10 @@ namespace MainScene.BattlePart.Shikaku
                 m_hasCameraBackup = true;
             }
 
-            float height = Mathf.Clamp(settings.BoardViewportHeight, .35f, .9f);
+            var safe = Screen.safeArea;
+            float safeHeight = safe.height / Mathf.Max(1, Screen.height);
+            float height = Mathf.Min(Mathf.Clamp(settings.BoardViewportHeight, .35f, .9f), safeHeight * .56f);
+            float boardCenter = (safe.yMin + safe.height * .64f) / Mathf.Max(1, Screen.height);
             // 保持全屏清屏，通过相机中心偏移为下方界面留位置，避免弹窗关闭后残影。
             m_camera.rect = new Rect(0, 0, 1, 1);
             var bounds = new Bounds(m_mapRoot.TransformPoint(Vector3.zero), Vector3.zero);
@@ -242,9 +249,9 @@ namespace MainScene.BattlePart.Shikaku
             }
 
             float aspect = Mathf.Max(.1f, Screen.width / Mathf.Max(1f, Screen.height));
-            m_camera.orthographicSize = Mathf.Max(bounds.extents.y / height, bounds.extents.x / aspect) + Mathf.Max(0, settings.CameraPadding);
+            m_camera.orthographicSize = Mathf.Max(bounds.extents.y / height, bounds.extents.x / (aspect * Mathf.Max(.1f, safe.width / Mathf.Max(1, Screen.width)))) + Mathf.Max(0, settings.CameraPadding);
             var p = m_camera.transform.position;
-            m_camera.transform.position = new Vector3(bounds.center.x, bounds.center.y - (1 - height) * m_camera.orthographicSize, p.z);
+            m_camera.transform.position = new Vector3(bounds.center.x - (safe.center.x / Mathf.Max(1, Screen.width) * 2 - 1) * m_camera.orthographicSize * aspect, bounds.center.y - (boardCenter * 2 - 1) * m_camera.orthographicSize, p.z);
         }
 
         private void DrawBorders(ShikakuModel model, ShikakuRect? selection, Color selectionColor)
@@ -256,7 +263,6 @@ namespace MainScene.BattlePart.Shikaku
                 // 边框略向军阵内部收，避免相邻军阵的不同颜色互相覆盖。
                 DrawRectBorder(ref used, rect, .46f, .045f, m_gameMode.BattleSettings.UnitColor(order.unit));
             }
-
 
             // 只显示已经成立的接应，不提前透露未部署军阵的边界。
             if (m_level.requireArcherSupport)
@@ -336,6 +342,13 @@ namespace MainScene.BattlePart.Shikaku
 
         public void ClearMap()
         {
+            if (m_effects)
+            {
+                m_effects.gameObject.SetActive(false);
+                Destroy(m_effects.gameObject);
+                m_effects = null;
+            }
+
             foreach (var cell in m_shikakuCells)
             {
                 if (cell)

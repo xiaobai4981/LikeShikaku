@@ -118,10 +118,10 @@ namespace MainScene.BattlePart.Shikaku
             {
                 bool teaching = InLesson;
                 AdvanceLesson(E_TutorialAction.InvalidSubmission, rect, result.failure);
-                if (!teaching && Level.maximumErrors > 0)
+                if (!teaching)
                 {
                     Errors++;
-                    if (Errors >= Level.maximumErrors)
+                    if (Level.maximumErrors > 0 && Errors >= Level.maximumErrors)
                     {
                         Status = E_ShikakuPlayStatus.Lost;
                     }
@@ -136,9 +136,7 @@ namespace MainScene.BattlePart.Shikaku
             Revision++;
             AdvanceLesson(E_TutorialAction.Deploy, rect, E_ShikakuRuleFailure.None);
             CheckWin();
-            SetNotice(Level.requireArcherSupport && Status != E_ShikakuPlayStatus.Won
-                ? (CoveredArea == Level.AvailableArea ? "全盘已覆盖，仍有弓阵缺少护卫；点击军阵撤回调整，不扣错。" : "部队就位，可继续部署护卫。") + "\n" + ShikakuRules.FormationProgress(Level, m_regions)
-                : result.message, E_ShikakuSelectResult.Success);
+            SetNotice(Level.requireArcherSupport && Status != E_ShikakuPlayStatus.Won ? (CoveredArea == Level.AvailableArea ? "全盘已覆盖，仍有弓阵缺少护卫；点击军阵撤回调整，不扣错。" : "部队就位，可继续部署护卫。") + "\n" + ShikakuRules.FormationProgress(Level, m_regions) : result.message, E_ShikakuSelectResult.Success);
             return result;
         }
 
@@ -279,7 +277,7 @@ namespace MainScene.BattlePart.Shikaku
 
         public bool Restore(ShikakuResume data)
         {
-            if (data == null || data.levelId != Level.id || data.fingerprint != Level.Fingerprint() || data.errors < 0 || (Level.maximumErrors == 0 && data.errors != 0) || (Level.maximumErrors > 0 && data.errors > Level.maximumErrors) || data.hintsUsed < 0 || data.lessonIndex < 0 || data.lessonIndex > Level.lessons.Count || !ValidRegions(data.regions))
+            if (data == null || data.levelId != Level.id || data.fingerprint != Level.Fingerprint() || data.errors < 0 || (Level.maximumErrors > 0 && data.errors > Level.maximumErrors) || data.hintsUsed < 0 || data.lessonIndex < 0 || data.lessonIndex > Level.lessons.Count || !ValidRegions(data.regions))
             {
                 return false;
             }

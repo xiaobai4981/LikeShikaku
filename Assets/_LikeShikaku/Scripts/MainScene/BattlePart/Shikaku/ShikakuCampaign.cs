@@ -2,8 +2,13 @@ using System.Collections.Generic;
 
 namespace MainScene.BattlePart.Shikaku
 {
-    public static class ShikakuCampaign
+    public static partial class ShikakuCampaign
     {
+        public static ShikakuLevelData CreateEditorTemplate()
+        {
+            return Create(5);
+        }
+
         // 大棋盘制作起点，分块布局可继续编辑，不作为正式难度题库。
         public static ShikakuLevelData CreateLargePractice(int rows, int cols)
         {
@@ -22,17 +27,18 @@ namespace MainScene.BattlePart.Shikaku
                 formation = E_FormationTheme.连营,
                 requireArcherSupport = false
             };
-            var units = new[] { E_ArmyType.Infantry, E_ArmyType.Archer, E_ArmyType.Spearman, E_ArmyType.Cavalry };
+            var units = new[]
+            {
+                E_ArmyType.Infantry,
+                E_ArmyType.Archer,
+                E_ArmyType.Spearman,
+                E_ArmyType.Cavalry
+            };
             for (int row = 0; row < rows; row += 2)
             {
                 for (int col = 0; col < cols; col += 2)
                 {
-                    level.clues.Add(new ArmyOrder
-                    {
-                        cell = new GridCell(row, col),
-                        area = System.Math.Min(2, rows - row) * System.Math.Min(2, cols - col),
-                        unit = units[level.clues.Count % units.Length]
-                    });
+                    level.clues.Add(new ArmyOrder { cell = new GridCell(row, col), area = System.Math.Min(2, rows - row) * System.Math.Min(2, cols - col), unit = units[level.clues.Count % units.Length] });
                 }
             }
 
@@ -48,9 +54,9 @@ namespace MainScene.BattlePart.Shikaku
         public static List<ShikakuLevelData> CreateDefault()
         {
             var levels = new List<ShikakuLevelData>();
-            for (int number = 1; number <= 20; number++)
+            for (int number = 1; number <= 60; number++)
             {
-                levels.Add(Create(number));
+                levels.Add(number <= 20 ? Create(number) : CreateAdvanced(number));
             }
 
             return levels;
@@ -118,7 +124,13 @@ namespace MainScene.BattlePart.Shikaku
 
                 if (number <= 6)
                 {
-                    unit = new[] { E_ArmyType.Infantry, E_ArmyType.Archer, E_ArmyType.Spearman, E_ArmyType.Cavalry }[i % 4];
+                    unit = new[]
+                    {
+                        E_ArmyType.Infantry,
+                        E_ArmyType.Archer,
+                        E_ArmyType.Spearman,
+                        E_ArmyType.Cavalry
+                    }[i % 4];
                 }
 
                 int row = number <= 6 ? (number % 2 == 0 ? r.bottom : r.top) : r.top + (number + i * 3) % r.Height;
@@ -191,28 +203,97 @@ namespace MainScene.BattlePart.Shikaku
             switch (level.formation)
             {
                 case E_FormationTheme.中军:
-                    map = new[] { "AAAAAA", "BCCCCD", "BCCCCD", "BCCCCD", "BCCCCD", "EEEEEE" };
+                    map = new[]
+                    {
+                        "AAAAAA",
+                        "BCCCCD",
+                        "BCCCCD",
+                        "BCCCCD",
+                        "BCCCCD",
+                        "EEEEEE"
+                    };
                     break;
                 case E_FormationTheme.两翼:
-                    map = new[] { "AABBBBCC", "AABBBBCC", "AADDDDCC", "AADDDDCC", "AAEEEECC", "AAEEEECC" };
+                    map = new[]
+                    {
+                        "AABBBBCC",
+                        "AABBBBCC",
+                        "AADDDDCC",
+                        "AADDDDCC",
+                        "AAEEEECC",
+                        "AAEEEECC"
+                    };
                     break;
                 case E_FormationTheme.纵深:
-                    map = new[] { "AAAAA", "AAAAA", "BBCCC", "BBCCC", "DDEEE", "DDEEE", "FFFFF", "FFFFF" };
+                    map = new[]
+                    {
+                        "AAAAA",
+                        "AAAAA",
+                        "BBCCC",
+                        "BBCCC",
+                        "DDEEE",
+                        "DDEEE",
+                        "FFFFF",
+                        "FFFFF"
+                    };
                     break;
                 case E_FormationTheme.环护:
-                    map = new[] { "AAAAAAB", "FCCCCCB", "FHIIIDB", "FHIIIDB", "FHIIIDB", "FGGGGDB", "FEEEEEE" };
+                    map = new[]
+                    {
+                        "AAAAAAB",
+                        "FCCCCCB",
+                        "FHIIIDB",
+                        "FHIIIDB",
+                        "FHIIIDB",
+                        "FGGGGDB",
+                        "FEEEEEE"
+                    };
                     break;
                 case E_FormationTheme.交错:
-                    map = new[] { "AAABBB", "AAABBB", "CCDBBB", "CCDEEE", "FFDEEE", "FFDEEE" };
+                    map = new[]
+                    {
+                        "AAABBB",
+                        "AAABBB",
+                        "CCDBBB",
+                        "CCDEEE",
+                        "FFDEEE",
+                        "FFDEEE"
+                    };
                     break;
                 case E_FormationTheme.雁行:
-                    map = new[] { "AABBBB", "AABBBB", "AACCDD", "EECCDD", "EEFFFF", "EEFFFF" };
+                    map = new[]
+                    {
+                        "AABBBB",
+                        "AABBBB",
+                        "AACCDD",
+                        "EECCDD",
+                        "EEFFFF",
+                        "EEFFFF"
+                    };
                     break;
                 case E_FormationTheme.合围:
-                    map = new[] { "AAABBCC", "AAABBCC", "DDDBBCC", "DDDEEEE", "FFGEEEE", "FFGEEEE" };
+                    map = new[]
+                    {
+                        "AAABBCC",
+                        "AAABBCC",
+                        "DDDBBCC",
+                        "DDDEEEE",
+                        "FFGEEEE",
+                        "FFGEEEE"
+                    };
                     break;
                 default:
-                    map = new[] { "AAABBB", "AAABBB", "CDDBBB", "CDDBBB", "CEEFFF", "CEEFFF", "GGGHHH", "GGGHHH" };
+                    map = new[]
+                    {
+                        "AAABBB",
+                        "AAABBB",
+                        "CDDBBB",
+                        "CDDBBB",
+                        "CEEFFF",
+                        "CEEFFF",
+                        "GGGHHH",
+                        "GGGHHH"
+                    };
                     break;
             }
 

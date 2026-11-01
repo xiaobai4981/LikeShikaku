@@ -19,12 +19,15 @@ namespace MainScene.BattlePart.UI
             }
 
             m_showingHome = true;
+            m_mode.ReturnToCampaign();
+            ClearOverlay(ref m_settingsOverlay);
+            ClearOverlay(ref m_confirmOverlay);
             ClosePicker(false);
             ClearOverlay(ref m_pauseOverlay);
             ClearOverlay(ref m_resultOverlay);
             ClearOverlay(ref m_homeOverlay);
             m_mode.BattleManager.OpenMenu();
-            var content = CreateMenu("Home", "八阵图", "一阵一令，诸军相援。", m_mode.BattleSettings.advisorPortrait, out m_homeOverlay);
+            var content = CreateMenu("Home", "军师八阵图", "一阵一令，诸军相援。", m_mode.BattleSettings.advisorPortrait, out m_homeOverlay);
             var model = m_mode.BattleManager.ShikakuModel;
             string action = model != null && (model.CoveredArea > 0 || model.Errors > 0) ? "继续布阵" : "开始布阵";
             MenuButton(content, action, StartPlaying);
@@ -33,7 +36,18 @@ namespace MainScene.BattlePart.UI
                 HideHome();
                 OpenPicker();
             });
+            if (!m_mode.IsPlaytesting)
+            {
+                MenuButton(content, "每日推演", () =>
+                {
+                    HideHome();
+                    m_mode.StartDailyChallenge();
+                });
+            }
+
             MenuButton(content, "布阵须知", ShowHelp);
+            MenuButton(content, "声音与动画", ShowSettings);
+            Label(content, CampaignSummary(), 22);
             Label(content, "由校场操练入门，研习中军、两翼、纵深、环护、交错、雁行、合围、连营八种布局。\n一阵一令，面积相符；协同关卡还需让弓阵得到步阵或枪阵护卫。", 23);
             if (m_mode.IsPlaytesting)
             {
@@ -50,7 +64,11 @@ namespace MainScene.BattlePart.UI
                 return;
             }
 
-            if (model.Status == E_ShikakuPlayStatus.Lost)
+            if (m_mode.IsDailyChallenge)
+            {
+                m_mode.BattleManager.EnterGameplay();
+            }
+            else if (model.Status == E_ShikakuPlayStatus.Lost)
             {
                 m_mode.RestartLevel();
             }
@@ -73,6 +91,7 @@ namespace MainScene.BattlePart.UI
         private void HideHome()
         {
             m_showingHome = false;
+            ClearOverlay(ref m_settingsOverlay);
             ClearOverlay(ref m_homeOverlay);
             ClearOverlay(ref m_helpOverlay);
         }
@@ -84,6 +103,13 @@ namespace MainScene.BattlePart.UI
                 return;
             }
 
+            if (m_picker)
+            {
+                ClearOverlay(ref m_pauseOverlay);
+                ClearOverlay(ref m_resultOverlay);
+                return;
+            }
+
             var model = m_mode.BattleManager.ShikakuModel;
             if (model == null)
             {
@@ -91,18 +117,47 @@ namespace MainScene.BattlePart.UI
             }
 
             bool finished = model.Status == E_ShikakuPlayStatus.Won || model.Status == E_ShikakuPlayStatus.Lost;
-            if (finished && m_resultOverlay == null)
+            if (m_finishModel != model)
+            {
+                m_finishModel = model;
+                m_finishTime = -1;
+            }
+
+            if (finished && m_finishTime < 0)
+            {
+                m_finishTime = Time.unscaledTime;
+            }
+
+            bool ready = !finished || GamePreferences.ReducedMotion || Time.unscaledTime - m_finishTime >= .85f;
+            if (finished && ready && m_resultOverlay == null)
             {
                 ClearOverlay(ref m_pauseOverlay);
                 bool won = model.Status == E_ShikakuPlayStatus.Won;
                 string heading = won ? (model.Level.formation == E_FormationTheme.操练 ? "操练完成" : model.Level.formation + "阵 · 阵成") : "军令用尽";
+                if (won && m_mode.IsDailyChallenge)
+                {
+                    heading = "今日推演完成";
+                }
+
+                if (won && !m_mode.IsDailyChallenge && m_mode.CurrentLevelIndex + 1 == m_mode.Campaign.Count)
+                {
+                    heading = "八阵告捷";
+                }
+
                 string detail = won ? $"获得 {model.Stars} 星 · 失误 {model.Errors} 次 · 提示 {model.HintsUsed} 次" : "整顿旗鼓，再试一次。";
                 var content = CreateMenu("Result", heading, detail, won ? m_mode.BattleSettings.advisorVictory : m_mode.BattleSettings.advisorPortrait, out m_resultOverlay);
                 if (won)
                 {
+                    AddResultStars(content, model.Stars);
+                    if (!m_mode.IsDailyChallenge && m_mode.CurrentLevelIndex == 59)
+                    {
+                        Label(content, "六章会试已成！可返回首页挑战每日推演，也可继续研习自编阵图。", 24);
+                    }
+
                     Label(content, ShikakuNames.FormationIdea(model.Level.formation) + "\n" + ShikakuRules.FormationProgress(model.Level, model.Regions), 23);
                 }
-                if (won && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count)
+
+                if (won && !m_mode.IsDailyChallenge && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count)
                 {
                     MenuButton(content, "下一关", () =>
                     {
@@ -127,11 +182,8 @@ namespace MainScene.BattlePart.UI
             {
                 var content = CreateMenu("Pause", "暂歇片刻", model.Level.title, null, out m_pauseOverlay);
                 MenuButton(content, "继续布阵", () => m_mode.BattleManager.EnterGameplay());
-                MenuButton(content, "重新布阵", () =>
-                {
-                    ClearOverlay(ref m_pauseOverlay);
-                    m_mode.RestartLevel();
-                });
+                MenuButton(content, "重新布阵", ConfirmRestart);
+                MenuButton(content, "声音与动画", ShowSettings);
                 MenuButton(content, "返回主界面", ShowHome);
             }
             else if (model.Status != E_ShikakuPlayStatus.Paused || m_picker)
@@ -150,7 +202,7 @@ namespace MainScene.BattlePart.UI
 
         private Transform CreateMenu(string name, string heading, string detail, Sprite portrait, out GameObject overlay)
         {
-            var shade = Image(name, m_safe, new Color32(41, 44, 35, 255));
+            var shade = Image(name, m_canvasObject.transform, new Color32(41, 44, 35, 255));
             Full(shade.rectTransform);
             overlay = shade.gameObject;
             if (m_mode.BattleSettings.backgroundSprite != null)
@@ -164,7 +216,11 @@ namespace MainScene.BattlePart.UI
             var panel = Image("Parchment", shade.transform, new Color32(241, 226, 194, 255));
             panel.rectTransform.anchorMin = panel.rectTransform.anchorMax = new Vector2(.5f, .5f);
             panel.rectTransform.pivot = new Vector2(.5f, .5f);
-            panel.rectTransform.sizeDelta = new Vector2(m_safe.rect.width * .76f, Mathf.Min(m_safe.rect.height * .88f, 620));
+            panel.rectTransform.sizeDelta = MenuSize(name);
+            panel.gameObject.AddComponent<MenuMotion>();
+            var outline = panel.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(169, 130, 61, 255);
+            outline.effectDistance = new Vector2(3, -3);
             var viewport = Rect("Viewport", panel.transform);
             Full(viewport);
             viewport.gameObject.AddComponent<RectMask2D>();
@@ -210,33 +266,51 @@ namespace MainScene.BattlePart.UI
 
         private void UpdateMenuLayout()
         {
-            foreach (var overlay in new[]
+            ResizeMenu(m_homeOverlay);
+            ResizeMenu(m_pauseOverlay);
+            ResizeMenu(m_resultOverlay);
+            ResizeMenu(m_helpOverlay);
+            ResizeMenu(m_settingsOverlay);
+            ResizeMenu(m_confirmOverlay);
+        }
+
+        private void ResizeMenu(GameObject overlay)
+        {
+            if (!overlay)
             {
-                m_homeOverlay,
-                m_pauseOverlay,
-                m_resultOverlay,
-                m_helpOverlay
+                return;
             }
 
-            )
+            var panel = overlay.transform.Find("Parchment") as RectTransform;
+            if (!panel)
             {
-                if (overlay == null)
-                {
-                    continue;
-                }
+                return;
+            }
 
-                var panel = overlay.transform.Find("Parchment") as RectTransform;
-                if (panel == null)
+            var size = MenuSize(overlay.name);
+            var content = panel.Find("Viewport/Content") as RectTransform;
+            if (content)
+            {
+                float preferred = LayoutUtility.GetPreferredHeight(content);
+                if (preferred > 0)
                 {
-                    continue;
-                }
-
-                var size = new Vector2(m_safe.rect.width * .76f, Mathf.Min(m_safe.rect.height * .88f, 620));
-                if (panel.sizeDelta != size)
-                {
-                    panel.sizeDelta = size;
+                    size.y = Mathf.Min(size.y, Mathf.Max(300, preferred + 8));
                 }
             }
+
+            if (panel.sizeDelta != size)
+            {
+                panel.sizeDelta = size;
+            }
+
+            var safeCenter = (m_safe.anchorMin + m_safe.anchorMax) * .5f;
+            panel.anchorMin = panel.anchorMax = safeCenter;
+        }
+
+        private Vector2 MenuSize(string name)
+        {
+            float height = name == "Home" ? 1000 : name == "Help" ? 1000 : 760;
+            return new Vector2(Mathf.Min(m_safe.rect.width * .9f, 820), Mathf.Min(m_safe.rect.height * .9f, height));
         }
 
         private void ClearOverlay(ref GameObject overlay)

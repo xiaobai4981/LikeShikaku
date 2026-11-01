@@ -16,7 +16,7 @@ namespace LikeShikaku.Editor
 {
     // 编辑器内执行场景冒烟检查，不覆盖正式进度，不修改用户关卡。
     [InitializeOnLoad]
-    public static class ShikakuValidationRunner
+    public static partial class ShikakuValidationRunner
     {
         private const string RequestPath = "Temp/ShikakuValidation.request";
         private const string ResultPath = "Temp/ShikakuValidation.json";
@@ -54,7 +54,20 @@ namespace LikeShikaku.Editor
                     return;
                 }
 
-                bool singleLevel = File.ReadAllText(RequestPath).Trim() == "playtest";
+                var sourceTime = Directory.GetFiles("Assets/_LikeShikaku/Scripts", "*.cs", SearchOption.AllDirectories).Max(File.GetLastWriteTimeUtc);
+                var compiledTime = new[]
+                {
+                    "Library/ScriptAssemblies/Assembly-CSharp.dll",
+                    "Library/ScriptAssemblies/Assembly-CSharp-Editor.dll"
+                }.Where(File.Exists).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max();
+                if (sourceTime > compiledTime)
+                {
+                    AssetDatabase.Refresh();
+                    return;
+                }
+
+                string request = File.ReadAllText(RequestPath).Trim();
+                bool singleLevel = request == "playtest";
                 File.Delete(RequestPath);
                 if (EditorApplication.isPlayingOrWillChangePlaymode || EditorSceneManager.GetActiveScene().isDirty)
                 {
@@ -64,8 +77,19 @@ namespace LikeShikaku.Editor
 
                 try
                 {
+                    if (request == "build")
+                    {
+                        ShikakuBuildTools.BuildLocalReview();
+                        return;
+                    }
+
                     ShikakuProjectSetup.EnsureAssets();
                     CheckEditorTools();
+                    if (!ShikakuReleaseAudit.Validate(out string auditMessage))
+                    {
+                        throw new Exception(auditMessage);
+                    }
+
                     var database = AssetDatabase.LoadAssetAtPath<LevelDatabase>(ShikakuProjectSetup.DatabasePath);
                     if (database == null || database.Levels.Count == 0)
                     {
@@ -88,7 +112,14 @@ namespace LikeShikaku.Editor
                     SessionState.SetInt("Shikaku.ValidationLevel", 0);
                     SessionState.SetInt("Shikaku.ValidationPhase", 0);
                     SessionState.SetBool("Shikaku.GameplayCaptured", false);
+                    SessionState.SetBool("Shikaku.GameplaySettled", false);
+                    SessionState.SetBool("Shikaku.ReleasePickerCaptured", false);
+                    SessionState.SetBool("Shikaku.ReleasePickerOpened", false);
                     SessionState.SetFloat("Shikaku.ValidationStart", (float)EditorApplication.timeSinceStartup);
+                    SessionState.SetInt("Shikaku.ReleasePhase", 0);
+                    SessionState.SetInt("Shikaku.ReleasePickerNavigation", 0);
+                    SessionState.SetString("Shikaku.FormalSaveBefore", PlayerPrefs.GetString("Shikaku.KingdomFormation.Save.v1", ""));
+                    SessionState.SetString("Shikaku.DailySaveBefore", PlayerPrefs.GetString("Shikaku.KingdomFormation.Daily.v1", ""));
                     SessionState.SetBool(ActiveKey, true);
                     EditorSceneManager.OpenScene("Assets/BootScene.unity");
                     EditorApplication.isPlaying = true;
@@ -108,7 +139,7 @@ namespace LikeShikaku.Editor
 
             try
             {
-                if (EditorApplication.timeSinceStartup - SessionState.GetFloat("Shikaku.ValidationStart", 0) > 120)
+                if (EditorApplication.timeSinceStartup - SessionState.GetFloat("Shikaku.ValidationStart", 0) > 240)
                 {
                     throw new Exception("场景检查超时。");
                 }
@@ -161,6 +192,11 @@ namespace LikeShikaku.Editor
                 int index = SessionState.GetInt("Shikaku.ValidationLevel", 0);
                 if (index >= mode.Campaign.Count)
                 {
+                    if (!SessionState.GetBool("Shikaku.ValidationSingle", false) && !CheckReleaseFlows(mode))
+                    {
+                        return;
+                    }
+
                     string errors = SessionState.GetString("Shikaku.ValidationErrors", "");
                     if (!SessionState.GetBool("Shikaku.ValidationSingle", false))
                     {
@@ -202,10 +238,23 @@ namespace LikeShikaku.Editor
                         return;
                     }
 
+                    if (!SessionState.GetBool("Shikaku.GameplaySettled", false))
+                    {
+                        ScreenCapture.CaptureScreenshot("Temp/Shikaku-Gameplay.png");
+                        SessionState.SetBool("Shikaku.GameplaySettled", true);
+                        SessionState.SetFloat("Shikaku.CaptureTime", (float)EditorApplication.timeSinceStartup);
+                        return;
+                    }
+
                     if (model.Regions.Count > 0)
                     {
                         model.Undo();
                     }
+                }
+
+                if (model.Status == E_ShikakuPlayStatus.Paused)
+                {
+                    mode.BattleManager.EnterGameplay();
                 }
 
                 model.Submit(first);
@@ -275,7 +324,8 @@ namespace LikeShikaku.Editor
         private static void CheckEditorTools()
         {
             var config = ScriptableObject.CreateInstance<LevelConfig>();
-            config.SetData(ShikakuCampaign.CreateDefault()[4]);
+            var defaults = ShikakuCampaign.CreateDefault();
+            config.SetData(defaults[4]);
             var window = ScriptableObject.CreateInstance<ShikakuLevelEditor>();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             string path = "Assets/__ShikakuEditorRoundTrip.asset";
@@ -305,7 +355,7 @@ namespace LikeShikaku.Editor
                     throw new Exception("将令擦除失败。");
                 }
 
-                config.SetData(ShikakuCampaign.CreateDefault()[6]);
+                config.SetData(defaults[6]);
                 config.levelId = "editor-round-trip";
                 AssetDatabase.CreateAsset(config, path);
                 AssetDatabase.SaveAssets();

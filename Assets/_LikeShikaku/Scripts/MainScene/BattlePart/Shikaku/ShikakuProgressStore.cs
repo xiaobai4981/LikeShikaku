@@ -27,9 +27,11 @@ namespace MainScene.BattlePart.Shikaku
         public string LastWarning { get; private set; }
 
         private readonly bool m_isTemporary;
-        public ShikakuProgressStore(bool isTemporary = false)
+        private readonly string m_key;
+        public ShikakuProgressStore(bool isTemporary = false, string storageKey = Key)
         {
             m_isTemporary = isTemporary;
+            m_key = storageKey;
             if (m_isTemporary)
             {
                 return;
@@ -37,8 +39,8 @@ namespace MainScene.BattlePart.Shikaku
 
             try
             {
-                var json = PlayerPrefs.GetString(Key, "");
-                if (string.IsNullOrEmpty(json))
+                var json = PlayerPrefs.GetString(m_key, "");
+                if (m_key == Key && string.IsNullOrEmpty(json))
                 {
                     json = PlayerPrefs.GetString("KingdomFormation.Standalone.Save.v1", "");
                 }
@@ -79,6 +81,11 @@ namespace MainScene.BattlePart.Shikaku
             if (session != null)
             {
                 Data.resume = session.Capture();
+                if (m_key != Key && Data.records.Count > 30)
+                {
+                    Data.records.RemoveRange(0, Data.records.Count - 30);
+                }
+
                 if (session.Status == E_ShikakuPlayStatus.Won)
                 {
                     var record = Data.records.Find(x => x.levelId == session.Level.id);
@@ -100,7 +107,7 @@ namespace MainScene.BattlePart.Shikaku
 
             try
             {
-                PlayerPrefs.SetString(Key, JsonUtility.ToJson(Data));
+                PlayerPrefs.SetString(m_key, JsonUtility.ToJson(Data));
                 PlayerPrefs.Save();
                 LastWarning = null;
             }

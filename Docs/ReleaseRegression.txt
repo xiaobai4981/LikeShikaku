@@ -1,0 +1,70 @@
+PASS training-01: playable; unique solution
+PASS training-02: playable; multiple solutions accepted
+PASS training-03: playable; unique solution
+PASS training-04: playable; multiple solutions accepted
+PASS training-05: playable; unique solution
+PASS training-06: playable; unique solution
+PASS training-07: playable; unique solution
+PASS training-08: playable; multiple solutions accepted
+PASS training-09: playable; unique solution
+PASS training-10: playable; unique solution
+PASS training-11: playable; multiple solutions accepted
+PASS training-12: playable; multiple solutions accepted
+PASS training-13: playable; multiple solutions accepted
+PASS training-14: playable; multiple solutions accepted
+PASS training-15: playable; unique solution
+PASS training-16: playable; multiple solutions accepted
+PASS training-17: playable; unique solution
+PASS training-18: playable; unique solution
+PASS training-19: playable; multiple solutions accepted
+PASS training-20: playable; multiple solutions accepted
+PASS campaign-21: playable; unique solution
+PASS campaign-22: playable; unique solution
+PASS campaign-23: playable; unique solution
+PASS campaign-24: playable; unique solution
+PASS campaign-25: playable; unique solution
+PASS campaign-26: playable; unique solution
+PASS campaign-27: playable; unique solution
+PASS campaign-28: playable; unique solution
+PASS campaign-29: playable; unique solution
+PASS campaign-30: playable; unique solution
+PASS campaign-31: playable; unique solution
+PASS campaign-32: playable; unique solution
+PASS campaign-33: playable; multiple solutions accepted
+PASS campaign-34: playable; unique solution
+PASS campaign-35: playable; unique solution
+PASS campaign-36: playable; unique solution
+PASS campaign-37: playable; multiple solutions accepted
+PASS campaign-38: playable; unique solution
+PASS campaign-39: playable; unique solution
+PASS campaign-40: playable; unique solution
+PASS campaign-41: playable; unique solution
+PASS campaign-42: playable; unique solution
+PASS campaign-43: playable; unique solution
+PASS campaign-44: playable; unique solution
+PASS campaign-45: playable; unique solution
+PASS campaign-46: playable; unique solution
+PASS campaign-47: playable; unique solution
+PASS campaign-48: playable; unique solution
+PASS campaign-49: playable; unique solution
+PASS campaign-50: playable; unique solution
+PASS campaign-51: playable; unique solution
+PASS campaign-52: playable; multiple solutions accepted
+PASS campaign-53: playable; unique solution
+PASS campaign-54: playable; unique solution
+PASS campaign-55: playable; unique solution
+PASS campaign-56: playable; multiple solutions accepted
+PASS campaign-57: playable; unique solution
+PASS campaign-58: playable; unique solution
+PASS campaign-59: playable; unique solution
+PASS campaign-60: playable; multiple solutions accepted
+PASS Single-cell region supported
+PASS Core rules and unrestricted unit/rectangle combinations passed
+PASS Error accounting, undo/remove history, loss locking and teaching progression passed
+PASS Save validation, pause, hint constraints and search budget passed
+PASS Locally valid dead-end remains legal, solver detects no completion
+PASS Archer support: edge/corner geometry, solver filtering, pending completion, restore, removal and redeployment passed
+PASS Large boards: 10x10, 12x16, 20x20, 32x32, 11x13, narrow boards; solving, full coverage, restore and indexed lookup passed
+PASS all 60 packaged Unity levels match fallback data and complete the full board
+PASS 400 daily challenges across month/year boundaries: deterministic, solvable, completable and date-isolated
+PASS original Simulation submission, off-board cancellation, removal gesture and pause

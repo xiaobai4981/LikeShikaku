@@ -7,7 +7,7 @@
     <Compile Include="../../Assets/_LikeShikaku/Scripts/MainScene/BattlePart/Shikaku/ShikakuData.cs" />
     <Compile Include="../../Assets/_LikeShikaku/Scripts/MainScene/BattlePart/Shikaku/ShikakuRules.cs" />
     <Compile Include="../../Assets/_LikeShikaku/Scripts/MainScene/BattlePart/Shikaku/ShikakuSolver.cs" />
-    <Compile Include="../../Assets/_LikeShikaku/Scripts/MainScene/BattlePart/Shikaku/ShikakuCampaign.cs" />
+    <Compile Include="../../Assets/_LikeShikaku/Scripts/MainScene/BattlePart/Shikaku/ShikakuCampaign*.cs" />
     <Compile Include="../../Assets/_LikeShikaku/Scripts/MainScene/BattlePart/Shikaku/ShikakuModel*.cs" />
     <Compile Include="../../Assets/_LikeShikaku/Scripts/MainScene/BattlePart/Shikaku/ShikakuSimulation.cs" />
     <Compile Include="../../Assets/_LikeShikaku/Scripts/MainScene/BattlePart/BattleType.cs" />

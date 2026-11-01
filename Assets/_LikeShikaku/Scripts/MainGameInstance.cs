@@ -25,7 +25,7 @@ public class MainGameInstance : GameInstance<MainGameInstance>
 
         QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = 60;
-        Application.runInBackground = true;
+        Application.runInBackground = Application.isEditor;
         LoadUserData();
         LoadBattleScene();
     }

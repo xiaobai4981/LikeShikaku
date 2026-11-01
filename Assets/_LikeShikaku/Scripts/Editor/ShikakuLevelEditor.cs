@@ -155,7 +155,15 @@ namespace LikeShikaku.Editor
 
             m_boardCellSize = EditorGUILayout.Slider("画板格子大小", m_boardCellSize, 24, 80);
             EditorGUILayout.HelpBox("大棋盘可滚动查看。顶部可直接新建 10×10～32×32 可解模板；调整尺寸后需重新配置将令格数。", MessageType.None);
-            foreach (var unit in new[] { E_ArmyType.Infantry, E_ArmyType.Spearman, E_ArmyType.Archer, E_ArmyType.Cavalry })
+            foreach (var unit in new[]
+            {
+                E_ArmyType.Infantry,
+                E_ArmyType.Spearman,
+                E_ArmyType.Archer,
+                E_ArmyType.Cavalry
+            }
+
+            )
             {
                 var legend = new GUIStyle(EditorStyles.boldLabel);
                 legend.normal.textColor = Color.Lerp(UnitColor(unit), Color.black, .2f);
@@ -262,6 +270,7 @@ namespace LikeShikaku.Editor
                     {
                         style.fontSize--;
                     }
+
                     GUI.Label(rect, label, style);
                 }
             }
@@ -271,6 +280,7 @@ namespace LikeShikaku.Editor
             {
                 m_lastPainted = null;
             }
+
             if (current.type == EventType.MouseUp)
             {
                 m_lastPainted = null;
@@ -324,6 +334,7 @@ namespace LikeShikaku.Editor
             {
                 entries.Add(new CellData { position = new Vector2Int(cell.row, cell.col), number = m_number, armyType = m_army });
             }
+
             m_level.cellDatas = entries.ToArray();
             Invalidate();
         }
@@ -379,7 +390,7 @@ namespace LikeShikaku.Editor
             }
 
             var level = CreateInstance<LevelConfig>();
-            level.SetData(boardSize > 0 ? ShikakuCampaign.CreateLargePractice(boardSize, boardSize) : ShikakuCampaign.CreateDefault()[4]);
+            level.SetData(boardSize > 0 ? ShikakuCampaign.CreateLargePractice(boardSize, boardSize) : ShikakuCampaign.CreateEditorTemplate());
             level.levelId = "custom-" + Guid.NewGuid().ToString("N").Substring(0, 12);
             level.title = boardSize > 0 ? $"大校场 · {boardSize}×{boardSize}" : "新军阵";
             AssetDatabase.CreateAsset(level, path);

@@ -18,6 +18,8 @@ namespace MainScene.BattlePart.UI
         private RectTransform m_battleViewport;
         private RectTransform m_extraActions;
         private Text m_title;
+        private Text m_campaignCaption;
+        private Image m_progressFill;
         private Text m_status;
         private Text m_formation;
         private readonly Text[] m_armyLegend = new Text[4];
@@ -88,6 +90,7 @@ namespace MainScene.BattlePart.UI
             {
                 m_armyLegend[i] = Label(legendRow, ShikakuNames.Unit((E_ArmyType)(i + 1)) + "兵", 21);
             }
+
             m_lesson = Label(content, "", 23);
             m_message = Label(content, "", 23);
             var row = Rect("Actions", panel.transform);
@@ -103,11 +106,7 @@ namespace MainScene.BattlePart.UI
             horizontal.spacing = 6;
             m_undo = Button(row, "撤销", () => m_mode.BattleManager.Undo());
             m_hint = Button(row, "提示", () => m_mode.BattleManager.Hint());
-            Button(row, "重试", () =>
-            {
-                ClosePicker(false);
-                m_mode.RestartLevel();
-            });
+            Button(row, "重试", ConfirmRestart);
             m_pause = Button(row, "暂停", () => m_mode.TogglePause());
             Button(row, "选关", OpenPicker);
             var extras = Rect("TeachingActions", panel.transform);
@@ -124,7 +123,7 @@ namespace MainScene.BattlePart.UI
             extraLayout.spacing = 8;
             m_skip = Button(extras, "跳过教学", () => m_mode.BattleManager.SkipTutorial());
             m_next = Button(extras, "下一关", () => m_mode.NextLevel());
-            Label(content, "一阵一令 · 数字为格数 · 点击军阵可撤回\nI 步兵 / S 枪兵 / A 弓兵 / C 骑兵（无中文棋盘字体时）", 19);
+            Label(content, "一阵一令 · 数字为格数 · 点击军阵可撤回", 19);
             if (!EventSystem.current)
             {
                 m_eventObject = new GameObject("BattleEventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -132,6 +131,7 @@ namespace MainScene.BattlePart.UI
                 m_eventObject.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
 
+            CreateChapterBar();
             m_mode.BattleManager.Changed += OnChanged;
             RefreshSafeArea();
             Refresh();
@@ -180,12 +180,15 @@ namespace MainScene.BattlePart.UI
 
             var model = m_mode.BattleManager.ShikakuModel;
             m_title.text = model.Level.title;
+            m_campaignCaption.text = m_mode.IsDailyChallenge ? "每日推演 · " + System.DateTime.Now.ToString("MM月dd日") : ShikakuCampaign.Chapter(m_mode.CurrentLevelIndex) + "  ·  " + (m_mode.CurrentLevelIndex + 1) + " / " + m_mode.Campaign.Count;
+            m_targetProgress = model.CoveredArea / (float)model.Level.AvailableArea;
             for (int i = 0; i < m_armyLegend.Length; i++)
             {
                 m_armyLegend[i].color = m_mode.BattleSettings.UnitColor((E_ArmyType)(i + 1));
             }
+
             m_formation.text = ShikakuNames.FormationIdea(model.Level.formation) + "\n" + ShikakuRules.FormationProgress(model.Level, model.Regions);
-            m_status.text = $"部署 {model.CoveredArea}/{model.Level.AvailableArea} 格 · 将令 {model.Regions.Count}/{model.Level.clues.Count}" + (model.Level.maximumErrors > 0 ? $" · 容错 {Math.Max(0, model.Level.maximumErrors - model.Errors)}/{model.Level.maximumErrors}" : " · 不限错");
+            m_status.text = $"部署 {model.CoveredArea}/{model.Level.AvailableArea} 格 · 将令 {model.Regions.Count}/{model.Level.clues.Count}" + (model.Level.maximumErrors > 0 ? $" · 容错 {Math.Max(0, model.Level.maximumErrors - model.Errors)}/{model.Level.maximumErrors}" : $" · 不限错 · 失误 {model.Errors}");
             m_lesson.gameObject.SetActive(model.InLesson);
             m_lesson.text = model.InLesson ? "孔明：" + model.CurrentLesson.text : "";
             m_message.text = model.Status == E_ShikakuPlayStatus.Won ? $"布阵成功！本关 {model.Stars} 星。" : model.Status == E_ShikakuPlayStatus.Lost ? "军令用尽，本局结束。可以重试或选关。" : model.Status == E_ShikakuPlayStatus.Paused ? "已暂停，点击继续布阵。" : model.LastMessage;
@@ -200,7 +203,7 @@ namespace MainScene.BattlePart.UI
             m_pause.interactable = !m_picker && (playable || model.Status == E_ShikakuPlayStatus.Paused);
             m_pause.GetComponentInChildren<Text>().text = model.Status == E_ShikakuPlayStatus.Paused ? "继续" : "暂停";
             m_skip.gameObject.SetActive(model.InLesson && playable);
-            m_next.gameObject.SetActive(model.Status == E_ShikakuPlayStatus.Won && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count);
+            m_next.gameObject.SetActive(!m_mode.IsDailyChallenge && model.Status == E_ShikakuPlayStatus.Won && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count);
             bool extraVisible = m_skip.gameObject.activeSelf || m_next.gameObject.activeSelf;
             m_extraActions.gameObject.SetActive(extraVisible);
             m_battleViewport.offsetMin = new Vector2(0, extraVisible ? 120 : 70);
@@ -220,6 +223,7 @@ namespace MainScene.BattlePart.UI
             }
 
             UpdateMenuLayout();
+            UpdatePresentation();
             var model = m_mode.BattleManager?.ShikakuModel;
             if (model == null)
             {
@@ -230,7 +234,6 @@ namespace MainScene.BattlePart.UI
             {
                 var rect = ShikakuRect.Between(new GridCell(model.StartCell.x, model.StartCell.y), new GridCell(model.EndCell.x, model.EndCell.y));
                 string info = $"试划 {rect.Height} 行 × {rect.Width} 列，共 {rect.Area} 格。";
-
                 m_message.text = info;
                 m_wasSelecting = true;
             }
@@ -253,7 +256,7 @@ namespace MainScene.BattlePart.UI
             m_safe.anchorMax = new Vector2(m_lastSafe.xMax / Screen.width, m_lastSafe.yMax / Screen.height);
         }
 
-        private void OpenPicker()
+        public void OpenPicker()
         {
             if (m_picker || m_mode.BattleManager.ShikakuModel == null)
             {
@@ -262,50 +265,8 @@ namespace MainScene.BattlePart.UI
 
             m_pickerShouldResume = m_mode.BattleManager.ShikakuModel.Status == E_ShikakuPlayStatus.Playing;
             m_mode.BattleManager.OpenMenu();
-            var background = Image("LevelPicker", m_safe, new Color32(235, 220, 185, 255));
-            Full(background.rectTransform);
-            m_picker = background.gameObject;
-            var close = Button(background.transform, "返回布阵", () => ClosePicker(true));
-            Anchor((RectTransform)close.transform, new Vector2(0, 1), Vector2.one);
-            ((RectTransform)close.transform).offsetMin = new Vector2(16, -60);
-            ((RectTransform)close.transform).offsetMax = new Vector2(-16, -10);
-            var viewportImage = Image("Viewport", background.transform, new Color32(240, 230, 205, 255));
-            var viewport = viewportImage.rectTransform;
-            Full(viewport);
-            viewport.offsetMin = new Vector2(16, 16);
-            viewport.offsetMax = new Vector2(-16, -70);
-            viewport.gameObject.AddComponent<RectMask2D>();
-            var content = Rect("Levels", viewport);
-            content.anchorMin = new Vector2(0, 1);
-            content.anchorMax = Vector2.one;
-            content.pivot = new Vector2(.5f, 1);
-            content.sizeDelta = Vector2.zero;
-            content.anchoredPosition = Vector2.zero;
-            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
-            layout.spacing = 8;
-            content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
-            scroll.viewport = viewport;
-            scroll.content = content;
-            scroll.horizontal = false;
-            for (int i = 0; i < m_mode.Campaign.Count; i++)
-            {
-                int index = i;
-                bool unlocked = m_mode.IsUnlocked(i);
-                string label = m_mode.Campaign[i].title + (unlocked ? "  " + new string ('*', m_mode.BattleManager.Progress.Stars(m_mode.Campaign[i].id)) : "  [未解锁]");
-                var button = Button(content, label, () =>
-                {
-                    ClosePicker(false);
-                    m_mode.StartLevel(index);
-                });
-                button.interactable = unlocked;
-                Height(button.gameObject, 58);
-            }
-
+            m_pickerChapter = Mathf.Clamp(m_mode.CurrentLevelIndex / 10, 0, (m_mode.Campaign.Count - 1) / 10);
+            BuildPicker();
             Refresh();
         }
 
@@ -388,11 +349,24 @@ namespace MainScene.BattlePart.UI
         {
             var image = Image(text, parent, new Color32(212, 194, 153, 255));
             var button = image.gameObject.AddComponent<Button>();
+            image.gameObject.AddComponent<ButtonMotion>();
+            var colors = button.colors;
+            colors.highlightedColor = new Color(1, .94f, .78f);
+            colors.pressedColor = new Color(.78f, .7f, .5f);
+            colors.disabledColor = new Color(.55f, .55f, .55f, .6f);
+            button.colors = colors;
+            var outline = image.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(.45f, .33f, .15f, .5f);
+            outline.effectDistance = new Vector2(1, -1);
             button.targetGraphic = image;
             var label = Label(image.transform, text, 24);
             Full(label.rectTransform);
             label.alignment = TextAnchor.MiddleCenter;
-            button.onClick.AddListener(callback);
+            button.onClick.AddListener(() =>
+            {
+                m_mode?.Audio?.Play(E_GameSound.Click);
+                callback?.Invoke();
+            });
             return button;
         }
 

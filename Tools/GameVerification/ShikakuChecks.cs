@@ -10,7 +10,7 @@ namespace MainScene.BattlePart.Shikaku.Tests
         {
             var report = new List<string>();
             var levels = ShikakuCampaign.CreateDefault();
-            Check(levels.Count == 20, "Default campaign contains 20 levels");
+            Check(levels.Count == 60, "Default campaign contains 60 levels");
             foreach (var level in levels)
             {
                 Check(level.Inspect().Count == 0, level.id + " configuration");
@@ -49,17 +49,39 @@ namespace MainScene.BattlePart.Shikaku.Tests
             Check(ShikakuRules.Validate(levels[0], ShikakuRect.Between(unoccupied, unoccupied)).failure == E_ShikakuRuleFailure.NoClue, "Missing clue");
             Check(ShikakuRules.Validate(levels[0], ShikakuRect.Between(levels[0].clues[0].cell, levels[0].clues[0].cell)).failure == E_ShikakuRuleFailure.AreaMismatch, "Area mismatch");
             // No terrain or unit rule may exclude an otherwise valid rectangle.
-            foreach (var unit in new[] { E_ArmyType.Infantry, E_ArmyType.Spearman, E_ArmyType.Archer, E_ArmyType.Cavalry })
+            foreach (var unit in new[]
             {
-                foreach (var shape in new[] { new ShikakuRect(0, 0, 0, 5), new ShikakuRect(0, 5, 0, 0), new ShikakuRect(0, 1, 0, 2), new ShikakuRect(0, 1, 0, 1) })
+                E_ArmyType.Infantry,
+                E_ArmyType.Spearman,
+                E_ArmyType.Archer,
+                E_ArmyType.Cavalry
+            }
+
+            )
+            {
+                foreach (var shape in new[]
                 {
-                    var plain = new ShikakuLevelData { id = "plain", rows = shape.Height, cols = shape.Width };
+                    new ShikakuRect(0, 0, 0, 5),
+                    new ShikakuRect(0, 5, 0, 0),
+                    new ShikakuRect(0, 1, 0, 2),
+                    new ShikakuRect(0, 1, 0, 1)
+                }
+
+                )
+                {
+                    var plain = new ShikakuLevelData
+                    {
+                        id = "plain",
+                        rows = shape.Height,
+                        cols = shape.Width
+                    };
                     plain.clues.Add(new ArmyOrder { cell = new GridCell(0, 0), area = shape.Area, unit = unit });
                     Check(ShikakuRules.Validate(plain, shape).IsValid, "Unit does not constrain rectangle geometry");
                     Check(ShikakuSolver.Solve(plain).solutions.Count == 1, "Solver covers the full board without terrain restrictions");
                     Check(new ShikakuModel(plain).Submit(shape).IsValid, "Submission uses the same core rules");
                 }
             }
+
             report.Add("Core rules and unrestricted unit/rectangle combinations passed");
             var limited = new ShikakuModel(exam);
             var invalid = new ShikakuRect(-1, 0, 0, 0);
@@ -90,6 +112,21 @@ namespace MainScene.BattlePart.Shikaku.Tests
             }
 
             Check(freedom.Errors == 0 && freedom.Status == E_ShikakuPlayStatus.Playing, "Practice is unlimited");
+            freedom.SkipLesson();
+            for (int i = 0; i < 5; i++)
+            {
+                freedom.Submit(invalid);
+            }
+
+            Check(freedom.Errors == 5 && freedom.Status == E_ShikakuPlayStatus.Playing, "Unlimited play records errors without losing");
+            var restoredFreedom = new ShikakuModel(freedom.Level);
+            Check(restoredFreedom.Restore(freedom.Capture()) && restoredFreedom.Errors == 5, "Unlimited mistake stats survive restore");
+            foreach (var rect in ShikakuSolver.Solve(freedom.Level, null, 1).solutions[0])
+            {
+                freedom.Submit(rect);
+            }
+
+            Check(freedom.Status == E_ShikakuPlayStatus.Won && freedom.Stars == 1, "Mistakes affect unlimited-level stars");
             var lessonSession = new ShikakuModel(levels[3]);
             var first = new ShikakuRect(0, 1, 0, 2);
             lessonSession.Submit(first);
@@ -135,6 +172,7 @@ namespace MainScene.BattlePart.Shikaku.Tests
                     Check(level.requireArcherSupport, "Formation levels enable meaningful cooperation");
                 }
             }
+
             Check(themes.Count == 8, "Campaign presents all eight formation themes");
             CheckLargeBoards();
             report.Add("Large boards: 10x10, 12x16, 20x20, 32x32, 11x13, narrow boards; solving, full coverage, restore and indexed lookup passed");
@@ -143,7 +181,19 @@ namespace MainScene.BattlePart.Shikaku.Tests
 
         private static void CheckLargeBoards()
         {
-            foreach (var size in new[] { new GridCell(10, 10), new GridCell(12, 16), new GridCell(20, 20), new GridCell(32, 32), new GridCell(11, 13), new GridCell(1, 12), new GridCell(12, 1), new GridCell(2, 2) })
+            foreach (var size in new[]
+            {
+                new GridCell(10, 10),
+                new GridCell(12, 16),
+                new GridCell(20, 20),
+                new GridCell(32, 32),
+                new GridCell(11, 13),
+                new GridCell(1, 12),
+                new GridCell(12, 1),
+                new GridCell(2, 2)
+            }
+
+            )
             {
                 var level = ShikakuCampaign.CreateLargePractice(size.row, size.col);
                 Check(level.Inspect().Count == 0, $"Large template {size.row}x{size.col} configuration");
@@ -160,6 +210,7 @@ namespace MainScene.BattlePart.Shikaku.Tests
                     Check(solved.solutions[0].Count == 1 && session.CoveredArea == size.row * size.col, "Single-region template completed");
                     continue;
                 }
+
                 session.RemoveAt(cell);
                 Check(session.RegionAt(cell) == -1, "Removal invalidates cached lookup");
                 Check(session.Undo() && session.RegionAt(cell) == 0, "Undo rebuilds cached lookup");
@@ -184,7 +235,11 @@ namespace MainScene.BattlePart.Shikaku.Tests
                 }
             }
 
-            var oversized = new ShikakuLevelData { rows = ShikakuLevelData.MaxBoardSize + 1, cols = 1 };
+            var oversized = new ShikakuLevelData
+            {
+                rows = ShikakuLevelData.MaxBoardSize + 1,
+                cols = 1
+            };
             Check(oversized.Inspect().Count > 0, "Unsupported board size rejected");
         }
 
@@ -193,7 +248,13 @@ namespace MainScene.BattlePart.Shikaku.Tests
             Check(new ShikakuRect(0, 1, 0, 0).SharesEdge(new ShikakuRect(1, 2, 1, 1)), "Partial shared edge counts");
             Check(!new ShikakuRect(0, 0, 0, 0).SharesEdge(new ShikakuRect(1, 1, 1, 1)), "Diagonal corner does not count");
             Check(!new ShikakuRect(0, 0, 0, 0).SharesEdge(new ShikakuRect(0, 0, 2, 2)), "Separated regions do not count");
-            var level = new ShikakuLevelData { id = "support", rows = 2, cols = 3, requireArcherSupport = true };
+            var level = new ShikakuLevelData
+            {
+                id = "support",
+                rows = 2,
+                cols = 3,
+                requireArcherSupport = true
+            };
             level.clues.Add(new ArmyOrder { cell = new GridCell(0, 0), area = 2, unit = E_ArmyType.Archer });
             level.clues.Add(new ArmyOrder { cell = new GridCell(0, 2), area = 2, unit = E_ArmyType.Infantry });
             level.clues.Add(new ArmyOrder { cell = new GridCell(1, 1), area = 2, unit = E_ArmyType.Cavalry });
@@ -225,15 +286,25 @@ namespace MainScene.BattlePart.Shikaku.Tests
             unrestricted.Submit(cavalry);
             unrestricted.Submit(guard);
             Check(unrestricted.Status == E_ShikakuPlayStatus.Won, "Existing practice levels retain base rules");
-
             level.requireArcherSupport = true;
             level.clues[1].unit = E_ArmyType.Cavalry;
             Check(level.Inspect().Count > 0, "Missing guard configuration rejected");
             level.clues[1].unit = E_ArmyType.Spearman;
             Check(ShikakuSolver.Solve(level).solutions.Count > 0, "Spearmen can guard archers");
-
-            var shared = new ShikakuLevelData { id = "shared-guard", rows = 1, cols = 4, requireArcherSupport = true };
-            var units = new[] { E_ArmyType.Archer, E_ArmyType.Infantry, E_ArmyType.Archer, E_ArmyType.Cavalry };
+            var shared = new ShikakuLevelData
+            {
+                id = "shared-guard",
+                rows = 1,
+                cols = 4,
+                requireArcherSupport = true
+            };
+            var units = new[]
+            {
+                E_ArmyType.Archer,
+                E_ArmyType.Infantry,
+                E_ArmyType.Archer,
+                E_ArmyType.Cavalry
+            };
             for (int col = 0; col < units.Length; col++)
             {
                 shared.clues.Add(new ArmyOrder { cell = new GridCell(0, col), area = 1, unit = units[col] });

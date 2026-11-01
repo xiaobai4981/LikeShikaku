@@ -12,7 +12,7 @@ namespace LikeShikaku.Editor
     public static class ShikakuEditorTools
     {
         private const string Source = "E:/Desktop/小游戏相关资料/军师八阵图小游戏/KingdomFormation_Unity2D_ArtPack/KingdomFormationAssets";
-        [MenuItem("Tools/军师八阵图/生成二十关模板（不覆盖已有资源）")]
+        [MenuItem("Tools/军师八阵图/生成六十关模板（不覆盖已有资源）")]
         public static void Generate()
         {
             const string folder = "Assets/_LikeShikaku/Content/MainScene/Data/KingdomCampaign";
@@ -30,10 +30,10 @@ namespace LikeShikaku.Editor
 
             AssetDatabase.SaveAssets();
             Selection.objects = assets.ToArray();
-            Debug.Log("已生成并选中二十关。可将这些 LevelConfig 按文件名顺序拖到 MainSceneGameMode 的 Levels 数组。未配置时运行内置题库。");
+            Debug.Log("已生成并选中六十关。可将这些 LevelConfig 按文件名顺序拖到 MainSceneGameMode 的 Levels 数组。未配置时运行内置题库。");
         }
 
-        [MenuItem("Tools/军师八阵图/检查默认二十关")]
+        [MenuItem("Tools/军师八阵图/检查默认六十关")]
         public static void CheckDefaults()
         {
             foreach (var data in ShikakuCampaign.CreateDefault())

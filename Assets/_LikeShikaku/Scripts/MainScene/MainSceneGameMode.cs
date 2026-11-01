@@ -35,6 +35,10 @@ namespace MainScene
         private List<ShikakuLevelData> m_campaign;
         private CancellationTokenSource m_lifetime;
         private BattleHUD m_hud;
+        public GameAudio Audio { get; private set; }
+        public bool IsDailyChallenge { get; private set; }
+
+        private int m_campaignIndex;
         public IReadOnlyList<ShikakuLevelData> Campaign => m_campaign;
         public int CurrentLevelIndex { get; private set; }
         public bool IsPlaytesting { get; private set; }
@@ -117,6 +121,8 @@ namespace MainScene
                 }
             }
 
+            Audio = gameObject.AddComponent<GameAudio>();
+            Audio.Init();
             m_battleManager = new BattleManager();
             m_battleManager.Init(this);
             if (m_battleSettings && m_battleSettings.ShowFallbackHUD)
@@ -181,7 +187,9 @@ namespace MainScene
             m_isStarting = true;
             try
             {
+                IsDailyChallenge = false;
                 CurrentLevelIndex = index;
+                m_campaignIndex = index;
                 await m_battleManager.NormalGameStart(m_campaign[index], m_shikakuController, m_lifetime.Token, resume);
                 m_hud?.Refresh();
             }
@@ -193,17 +201,58 @@ namespace MainScene
 
         public bool IsUnlocked(int index)
         {
-            return m_campaign != null && index >= 0 && index < m_campaign.Count && m_battleManager.Progress.IsUnlocked(m_campaign, index);
+            return m_campaign != null && index >= 0 && index < m_campaign.Count && m_battleManager.CampaignProgress.IsUnlocked(m_campaign, index);
         }
 
         public void RestartLevel()
         {
-            StartLevel(CurrentLevelIndex, false);
+            if (IsDailyChallenge)
+            {
+                StartDailyChallenge(false);
+            }
+            else
+            {
+                StartLevel(CurrentLevelIndex, false);
+            }
+        }
+
+        public void StartDailyChallenge(bool restore = true)
+        {
+            StartDailyAsync(restore).Forget(exception => Debug.LogException(exception, this));
+        }
+
+        private async UniTask StartDailyAsync(bool restore)
+        {
+            if (m_isStarting || IsPlaytesting)
+            {
+                return;
+            }
+
+            m_isStarting = true;
+            try
+            {
+                var data = ShikakuCampaign.CreateDaily(DateTime.Now);
+                IsDailyChallenge = true;
+                await m_battleManager.NormalGameStart(data, m_shikakuController, m_lifetime.Token, restore, true);
+                m_hud?.Refresh();
+            }
+            finally
+            {
+                m_isStarting = false;
+            }
+        }
+
+        public void ReturnToCampaign()
+        {
+            if (IsDailyChallenge)
+            {
+                StartLevel(m_campaignIndex, true);
+            }
         }
 
         public void NextLevel()
         {
-            if (m_battleManager.ShikakuModel?.Status == E_ShikakuPlayStatus.Won)
+            if (!IsDailyChallenge && m_battleManager.ShikakuModel?.Status == E_ShikakuPlayStatus.Won)
             {
                 StartLevel(CurrentLevelIndex + 1);
             }
@@ -236,6 +285,12 @@ namespace MainScene
             }
 
             m_battleManager?.Clear();
+            if (Audio)
+            {
+                Destroy(Audio);
+                Audio = null;
+            }
+
             if (m_lifetime != null)
             {
                 m_lifetime.Cancel();
