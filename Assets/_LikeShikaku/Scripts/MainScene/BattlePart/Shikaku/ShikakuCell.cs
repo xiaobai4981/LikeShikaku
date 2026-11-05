@@ -103,9 +103,9 @@ namespace MainScene.BattlePart.Shikaku
             m_orderText.rectTransform.sizeDelta = new Vector2(m_size.x * .94f, m_size.y * .5f);
             m_orderText.transform.localPosition = new Vector3(0, m_size.y * .23f, -.03f);
             m_orderText.fontStyle = FontStyles.Bold;
-            m_orderText.fontSize = 24;
+            m_orderText.fontSize = 27;
             m_orderText.fontSizeMin = 6;
-            m_orderText.fontSizeMax = 24;
+            m_orderText.fontSizeMax = 27;
             m_orderText.margin = Vector4.zero;
             m_orderText.color = new Color32(22, 24, 28, 255);
             m_targetText.alignment = TextAlignmentOptions.BottomLeft;

@@ -21,7 +21,7 @@
 
 正式六十关及保留的自编关卡位于：
 
-`Assets/_LikeShikaku/Resources/Shikaku/Levels/`
+`Assets/_LikeShikaku/Content/Campaign/Levels/`
 
 关卡顺序由同目录上一级的 `LevelDatabase.asset` 管理，列表顺序就是闯关顺序。
 前六关为基础操作与矩形推理操练。第 7～14 关依次引入中军、两翼、纵深、环护、交错、雁行、合围、连营八种布局；第 15～20 关使用转向变阵和多弓阵接应。阵名描述布局意图，不要求唯一固定答案；求解器接受所有满足覆盖和护卫的划分。八种布局是游戏化设计，不代表历史阵法复原。
@@ -55,7 +55,7 @@
 BattleSettings 资源已配置提供的四兵种、阵旗、地形、孔明立绘和校场背景副本。
 源素材目录不变；新素材位于 `Assets/_LikeShikaku/Art/KingdomFormation/`。
 
-界面使用工程已有 MiSans 字体；棋盘使用由它生成的动态 TMP 字体，资源位于 `Resources/Shikaku/BoardFont.asset`。
+界面与棋盘共用 `Content/Campaign/StaticGameFont.asset`，通过静态 TMP 字形图集显示。原始 `NewFont.ttf` 留作编辑器烘焙源。新增正式关卡文案或修改 Prefab 文字后，运行 `Tools → 军师八阵图 → 重新烘焙静态字体`，再重建 Addressables。
 数字和规则标记高于士兵。改变地块图片不会改变规则。
 
 默认兵种颜色：步兵蓝、枪兵绿、弓兵橙、骑兵紫。将令文字、旗帜、已部署阵地底色和边框共享兵种配色；军阵内士兵使用轻微染色，保留原图细节。预览、错误和提示保留专用反馈颜色。可在 BattleSettings 的“兵种配色”中调整四种颜色，编辑器同步使用该配置。兵种文字和图标继续保留。
@@ -80,7 +80,7 @@ BattleSettings 资源已配置提供的四兵种、阵旗、地形、孔明立�
 
 ## 存档
 
-关卡键为 `Shikaku.KingdomFormation.Save.v1`，包含当前布局、历史、教学、提示、容错、最佳星级。
+抖音宿主通过 `TT.LoadSaving<UserData>("LikeShikaku")` 和 `TT.Save(nowUserData, "LikeShikaku")` 读写存档。UserData 同时保存金币、侧栏领奖记录、闯关和每日进度。Unity 编辑器与普通环境使用本地 PlayerPrefs。已有旧进度可从原存档键迁移。
 旧独立演示存档只作为首次兼容读取；规则指纹已升级并包含阵法主题与护卫开关，规则变更后不恢复旧局面，保留已有通关与星级记录。
 编辑器单关试玩和自动场景检查使用临时内存进度，不写正式存档。
 当前是本地存档，不包含广告、付费、云同步或排行榜。
@@ -125,7 +125,7 @@ dotnet build Tools/GameVerification/UnityIntegrationCompile.csproj --configurati
 
 章节每十关一页：初入校场、八阵入门、变阵演武、山河推演、诸军相援、军师会试。额外内容显示为自编阵图。新增关卡包含基础矩形推演、弓阵护卫和三次容错会试；不会恢复已移除的禁区、拒马与特殊格规则。关卡通过可解性检查，多解也可合法通关；难度仍建议结合玩家试玩持续调整。
 
-每日推演从首页进入，以本机日期生成 7×7 棋盘。它使用 `Shikaku.KingdomFormation.Daily.v1` 独立存档，支持重试、恢复与结算；返回主界面会恢复闯关局面。跨日开启会生成新题，已经打开的旧题可以继续完成。没有联网奖励、排行榜或服务器日期依赖。
+每日推演从首页进入，以本机日期生成 7×7 棋盘。它使用 UserData 中独立的每日进度字段，支持重试、恢复与结算；返回主界面会恢复闯关局面。跨日开启会生成新题，已经打开的旧题可以继续完成。没有联网奖励、排行榜或服务器日期依赖。
 
 反馈包含部队部署弹跳、旗帜轻摆、部署飞散粒子、成阵金色粒子、错误格轻震、进度条过渡、按钮按压、菜单淡入与星级逐颗揭晓。粒子最多 72 条并复用，不创建碰撞体。声音包含点击、部署、撤军、错误、提示、成功、失败七类音效及一段循环音乐，由 `Tools/GameContent/GenerateAudio.py` 合成，没有引入第三方音频。首页和暂停界面可分别开关音乐、音效，或开启减少动画。
 
@@ -166,3 +166,19 @@ python Tools/GameContent/ServeReview.py
 普通 WebGL 使用 `Assets/WebGLTemplates/KingdomFormation/index.html`：桌面居中竖屏、窄屏自动适应、无页面滚动条，包含加载进度和失败重试。Canvas 根据实际尺寸渲染，像素比上限 2；保留网页安全区。它服务于普通 WebGL 验证，你接入抖音转换工具时可使用相应平台模板。
 
 本地验证菜单会临时使用 Gzip 缩短压缩等待，构建结束恢复项目原有压缩设置；正式“构建当前平台游玩版”沿用项目配置。实际构建结果和尺寸见 `Docs/LocalBuild.json`。
+
+## UI Prefab 与 Addressables
+
+战斗界面由 BattleScreenID 注册，BattleScreen 绑定对局数据，UIManager 将其打开在 Window 层。双击 Content/MainScene/BattlePart/Prefabs/BattleHUD.prefab，在 Prefab Mode 展开 SafeArea 和 Home、Pause、Result、Help、Settings、Confirm 子节点。编辑时可临时启用要查看的页面，完成后将弹层恢复为默认关闭。可调整布局、图片、字体、颜色、固定文案、按钮外观和页面动画组件。脚本按页面内的节点名称查找要绑定的组件，移动节点时请保留绑定节点名称与组件类型。选关网格在 SafeArea/LevelPicker 下，单项样式位于同目录的 LevelEntry.prefab。
+
+题库位于 Content/Campaign。MainScene 组的 Shikaku/LevelDatabase 引用关卡，关卡作为其依赖一起打包。Audio 组管理 Shikaku/Audio/ 下的各音频地址。棋盘字体由 BattleSettings 引用。修改题库后按原构建流程重建 Addressables 内容。
+
+## 加载页与侧栏轮播
+
+加载页底部的 `HealthTitle`、`HealthAdvice` 和 `Copyright` 是预制体中的 TMP 文本。健康游戏忠告已填写，著作权人和认证号可直接编辑 `Copyright` 的 Text Input。修改后重新烘焙静态字体并重建 Addressables。
+
+`Content/MainScene/BattlePart/Prefabs/UILoading.prefab` 使用原 UIManager 的 Loading 层并缓存，切换场景时保留显示。MainGameInstance 打开和关闭加载页，MainSceneGameMode 按题库、音频、界面和对局初始化阶段报告进度。百分比表示初始化阶段完成情况，不是下载字节进度。布局、背景、孔明立绘、标题、提示和进度条均在预制体编辑。Unity 运行环境尚未启动前的平台首屏由抖音加载配置负责。
+
+`UISideBar.prefab` 的 `Parchment/Viewport/Content/Guide` 挂载 GuideImagePlay。`m_pages` 为四个轮播页面的 CanvasGroup，`m_captions` 为对应说明，`m_interval` 为每页停留秒数，`m_fadeDuration` 为过渡秒数。默认自动循环，也可点击图片切换，暂停游戏时仍会播放，每次打开重置到第一页。减少动态效果开启时直接切换页面。前两步采用参考工程的操作截图，后两步采用可编辑 UI 展示本游戏的侧栏入口示意。可直接修改 Step1–Step4 的子节点，或替换成自己的抖音真机截图。平台最终入口样式以真机为准。
+
+这两个预制体随现有 MainScene/Prefabs Addressables 目录打包，图片通过预制体依赖收集，不使用 Resources。修改后重建 Addressables。新增中文文案后执行 `Tools/军师八阵图/重新烘焙静态字体`。`补齐加载界面与侧栏轮播` 菜单只补齐缺失资源，保留已有页面的编辑。

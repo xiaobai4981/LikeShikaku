@@ -112,6 +112,7 @@ namespace LikeShikaku.Editor
                     SessionState.SetInt("Shikaku.ValidationLevel", 0);
                     SessionState.SetInt("Shikaku.ValidationPhase", 0);
                     SessionState.SetBool("Shikaku.GameplayCaptured", false);
+                    SessionState.SetBool("Shikaku.LoadingCaptured", false);
                     SessionState.SetBool("Shikaku.GameplaySettled", false);
                     SessionState.SetBool("Shikaku.ReleasePickerCaptured", false);
                     SessionState.SetBool("Shikaku.ReleasePickerOpened", false);
@@ -144,6 +145,16 @@ namespace LikeShikaku.Editor
                     throw new Exception("场景检查超时。");
                 }
 
+                if (Core.UI.UIManager.Instance && MainScene.BattlePart.UI.UILoading.ID.IsOpen())
+                {
+                    if (!SessionState.GetBool("Shikaku.LoadingCaptured", false))
+                    {
+                        ScreenCapture.CaptureScreenshot("Temp/Shikaku-Loading.png");
+                        SessionState.SetBool("Shikaku.LoadingCaptured", true);
+                    }
+                    return;
+                }
+
                 var mode = UnityEngine.Object.FindAnyObjectByType<MainSceneGameMode>();
                 if (mode == null || mode.BattleManager == null || mode.BattleManager.ShikakuModel == null)
                 {
@@ -157,6 +168,10 @@ namespace LikeShikaku.Editor
 
                 if (SessionState.GetInt("Shikaku.ValidationPhase", 0) == 0)
                 {
+                    if (!SessionState.GetBool("Shikaku.LoadingCaptured", false))
+                    {
+                        throw new Exception("启动时没有显示加载界面。");
+                    }
                     if (!SessionState.GetBool("Shikaku.ValidationSingle", false))
                     {
                         ScreenCapture.CaptureScreenshot("Temp/Shikaku-Home.png");
@@ -174,7 +189,7 @@ namespace LikeShikaku.Editor
                         return;
                     }
 
-                    var hud = mode.GetComponent<BattleHUD>();
+                    var hud = mode.HUD;
                     if (hud == null)
                     {
                         throw new Exception("未创建操作界面。");

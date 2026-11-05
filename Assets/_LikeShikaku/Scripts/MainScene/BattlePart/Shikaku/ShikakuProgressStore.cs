@@ -21,7 +21,7 @@ namespace MainScene.BattlePart.Shikaku
 
     public sealed class ShikakuProgressStore
     {
-        // 关卡进度使用独立存档键，与玩家基础数据分开。
+        // 旧存档键用于首次迁移。
         private const string Key = "Shikaku.KingdomFormation.Save.v1";
         public ShikakuProgressData Data { get; private set; } = new ShikakuProgressData();
         public string LastWarning { get; private set; }
@@ -39,7 +39,11 @@ namespace MainScene.BattlePart.Shikaku
 
             try
             {
-                var json = PlayerPrefs.GetString(m_key, "");
+                var json = MainGameInstance.Instance.ReadProgressSave(m_key != Key);
+                if (string.IsNullOrEmpty(json))
+                {
+                    json = PlayerPrefs.GetString(m_key, "");
+                }
                 if (m_key == Key && string.IsNullOrEmpty(json))
                 {
                     json = PlayerPrefs.GetString("KingdomFormation.Standalone.Save.v1", "");
@@ -107,8 +111,7 @@ namespace MainScene.BattlePart.Shikaku
 
             try
             {
-                PlayerPrefs.SetString(m_key, JsonUtility.ToJson(Data));
-                PlayerPrefs.Save();
+                MainGameInstance.Instance.SaveProgress(m_key != Key, JsonUtility.ToJson(Data));
                 LastWarning = null;
             }
             catch (Exception e)

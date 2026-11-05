@@ -8,6 +8,9 @@ public class UserData
     public string lastGetSideBarGiftTime;     // 用户上一次领取侧边栏奖励的时间
     public string lastGetDailyGiftTime;       // 用户上一次领取侧边栏奖励的时间
 
+    public string campaignSaveJson;
+    public string dailySaveJson;
+
     public UserData()
     {
         score = 0;
@@ -47,5 +50,7 @@ public class UserData
         coin = newUserData.coin;
         lastGetSideBarGiftTime = newUserData.lastGetSideBarGiftTime;
         lastGetDailyGiftTime = newUserData.lastGetDailyGiftTime;
+        campaignSaveJson = newUserData.campaignSaveJson ?? campaignSaveJson;
+        dailySaveJson = newUserData.dailySaveJson ?? dailySaveJson;
     }
 }

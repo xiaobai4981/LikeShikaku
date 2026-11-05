@@ -32,6 +32,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3d53aefb4c464fb46a56bbcbf58d06f0
+    m_Address: Shikaku/LevelDatabase
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   m_ReadOnly: 0
   m_Settings: {fileID: 11400000, guid: 445b145d4f93c5c41b3af476052c71b7, type: 2}
   m_SchemaSet:

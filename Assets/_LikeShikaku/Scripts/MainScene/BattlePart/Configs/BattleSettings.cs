@@ -29,7 +29,6 @@ namespace MainScene.BattlePart.Configs
         public Color cavalryColor = DefaultUnitColor(E_ArmyType.Cavalry);
         [Tooltip("包含所需汉字的 TMP 字体，建议正式构建前显式指定")]
         public TMPro.TMP_FontAsset boardFont;
-        public Font hudFont;
         public Sprite backgroundSprite;
         public Sprite advisorPortrait;
         public Sprite advisorVictory;

@@ -2,7 +2,7 @@
 from pathlib import Path
 import math, wave, array, random
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / 'Assets/_LikeShikaku/Resources/Shikaku/Audio'
+OUT = ROOT / 'Assets/_LikeShikaku/Content/Campaign/Audio'
 RATE = 22050
 
 def save(name, data):

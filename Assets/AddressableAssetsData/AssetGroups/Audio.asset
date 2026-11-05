@@ -22,6 +22,46 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 69814c11788647af9adbacb3869c9b38
+    m_Address: Shikaku/Audio/Camp
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: dc6c48bc40c3487db47012b16629e67b
+    m_Address: Shikaku/Audio/Click
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2926b53de78f439698e83f2203dbf2ab
+    m_Address: Shikaku/Audio/Defeat
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f9db7c3e3bcb44199a564389713b2769
+    m_Address: Shikaku/Audio/Deploy
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 435fab64d50142a1a33ad997eed2733d
+    m_Address: Shikaku/Audio/Error
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d04510b3f0ea49b481cb3f4aeaf18bd0
+    m_Address: Shikaku/Audio/Hint
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: fae4ea69c2d146459f7c7125bb646029
+    m_Address: Shikaku/Audio/Remove
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 23ddb3a3d8114e938d7974246ea90522
+    m_Address: Shikaku/Audio/Victory
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   m_ReadOnly: 0
   m_Settings: {fileID: 11400000, guid: 445b145d4f93c5c41b3af476052c71b7, type: 2}
   m_SchemaSet:

@@ -16,6 +16,7 @@
     <Reference Include="$(UnityProjectRoot)/Library/ScriptAssemblies/*.dll"
       Exclude="$(UnityProjectRoot)/Library/ScriptAssemblies/Assembly-CSharp.dll;$(UnityProjectRoot)/Library/ScriptAssemblies/Assembly-CSharp-Editor.dll;$(UnityProjectRoot)/Library/ScriptAssemblies/KingdomFormation*.dll" />
     <Reference Include="$(UnityProjectRoot)/Assets/Plugins/Sirenix/Assemblies/*.dll" />
+    <Reference Include="$(UnityProjectRoot)/Assets/Plugins/ByteGame/com.bytedance.starksdk/ttsdk.dll" Condition="'$(PlayerCheck)' == 'true'" />
     <Reference Include="$(UnityProjectRoot)/Assets/Plugins/Demigiant/DOTween/DOTween.dll" />
   </ItemGroup>
 </Project>

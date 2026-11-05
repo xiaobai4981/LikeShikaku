@@ -10,6 +10,15 @@ namespace MainScene.BattlePart.UI
     {
         private CanvasGroup m_group;
         private float m_started;
+        private RectTransform m_idleTitle;
+        private float m_titlePulse;
+
+        public void SetIdleTitle(RectTransform title, float pulse)
+        {
+            m_idleTitle = title;
+            m_titlePulse = pulse;
+        }
+
         private void OnEnable()
         {
             m_group = GetComponent<CanvasGroup>();
@@ -28,6 +37,12 @@ namespace MainScene.BattlePart.UI
             float ease = 1 - Mathf.Pow(1 - t, 3);
             m_group.alpha = ease;
             transform.localScale = Vector3.one * Mathf.Lerp(.94f, 1, ease);
+            if (m_idleTitle)
+            {
+                float age = Time.unscaledTime - m_started;
+                float pulse = GamePreferences.ReducedMotion ? 0 : Mathf.Sin(age * 2.4f) * m_titlePulse;
+                m_idleTitle.localScale = Vector3.one * (1 + pulse);
+            }
         }
     }
 

@@ -5,17 +5,15 @@ using System.Linq;
 using Common.Level;
 using MainScene.BattlePart.Configs;
 using MainScene.BattlePart.Shikaku;
-using TMPro;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.TextCore.LowLevel;
 
 namespace LikeShikaku.Editor
 {
     [InitializeOnLoad]
     public static class ShikakuProjectSetup
     {
-        public const string DatabasePath = "Assets/_LikeShikaku/Resources/Shikaku/LevelDatabase.asset";
+        public const string DatabasePath = "Assets/_LikeShikaku/Content/Campaign/LevelDatabase.asset";
         private const string SettingsPath = "Assets/_LikeShikaku/Content/MainScene/BattlePart/Config/BattleSettings.asset";
         private const string ArtSource = "E:/Desktop/小游戏相关资料/军师八阵图小游戏/KingdomFormation_Unity2D_ArtPack/KingdomFormationAssets";
         static ShikakuProjectSetup()
@@ -37,7 +35,7 @@ namespace LikeShikaku.Editor
         [MenuItem("Tools/军师八阵图/检查并补齐游戏资源")]
         public static void EnsureAssets()
         {
-            Directory.CreateDirectory("Assets/_LikeShikaku/Resources/Shikaku/Levels");
+            Directory.CreateDirectory("Assets/_LikeShikaku/Content/Campaign/Levels");
             AssetDatabase.Refresh();
             var database = AssetDatabase.LoadAssetAtPath<LevelDatabase>(DatabasePath);
             if (database == null)
@@ -46,7 +44,7 @@ namespace LikeShikaku.Editor
                 var configs = new List<LevelConfig>();
                 foreach (var data in ShikakuCampaign.CreateDefault())
                 {
-                    string path = "Assets/_LikeShikaku/Resources/Shikaku/Levels/" + data.id + ".asset";
+                    string path = "Assets/_LikeShikaku/Content/Campaign/Levels/" + data.id + ".asset";
                     var config = AssetDatabase.LoadAssetAtPath<LevelConfig>(path);
                     if (config == null)
                     {
@@ -70,7 +68,7 @@ namespace LikeShikaku.Editor
                     continue;
                 }
 
-                string path = "Assets/_LikeShikaku/Resources/Shikaku/Levels/" + data.id + ".asset";
+                string path = "Assets/_LikeShikaku/Content/Campaign/Levels/" + data.id + ".asset";
                 var config = AssetDatabase.LoadAssetAtPath<LevelConfig>(path);
                 if (!config)
                 {
@@ -86,17 +84,6 @@ namespace LikeShikaku.Editor
             var settings = AssetDatabase.LoadAssetAtPath<BattleSettings>(SettingsPath);
             if (settings != null)
             {
-                var font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Res/Fonts/NewFont.ttf");
-                if (settings.hudFont == null)
-                {
-                    settings.hudFont = font;
-                }
-
-                if (settings.boardFont == null && font != null)
-                {
-                    settings.boardFont = CreateBoardFont(font);
-                }
-
                 if (Directory.Exists(ArtSource))
                 {
                     settings.groundSprite = settings.groundSprite ? settings.groundSprite : ImportSprite("04_Board/Terrain/sand.png");
@@ -133,37 +120,6 @@ namespace LikeShikaku.Editor
 
             EditorBuildSettings.scenes = scenes.ToArray();
             AssetDatabase.SaveAssets();
-        }
-
-        private static TMP_FontAsset CreateBoardFont(Font font)
-        {
-            const string path = "Assets/_LikeShikaku/Resources/Shikaku/BoardFont.asset";
-            var asset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
-            if (asset != null)
-            {
-                return asset;
-            }
-
-            asset = TMP_FontAsset.CreateFontAsset(font, 48, 5, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
-            asset.name = "MiSans Board";
-            AssetDatabase.CreateAsset(asset, path);
-            // 预填棋盘需要的字符；其余汉字由随包字体动态补充。
-            asset.TryAddCharacters("0123456789步枪弓骑引导军令", out string missing);
-            if (asset.material != null)
-            {
-                AssetDatabase.AddObjectToAsset(asset.material, asset);
-            }
-
-            foreach (var texture in asset.atlasTextures)
-            {
-                if (texture != null && !AssetDatabase.Contains(texture))
-                {
-                    AssetDatabase.AddObjectToAsset(texture, asset);
-                }
-            }
-
-            EditorUtility.SetDirty(asset);
-            return asset;
         }
 
         private static Sprite ImportSprite(string relative)

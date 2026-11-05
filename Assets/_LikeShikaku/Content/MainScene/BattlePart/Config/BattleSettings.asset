@@ -29,8 +29,7 @@ MonoBehaviour:
   spearmanColor: {r: 0.129412, g: 0.541176, b: 0.396078, a: 1}
   archerColor: {r: 0.843137, g: 0.513725, b: 0.141176, a: 1}
   cavalryColor: {r: 0.556863, g: 0.352941, b: 0.709804, a: 1}
-  boardFont: {fileID: 11400000, guid: e382a021a1c85664a9b7a2fd88244ae9, type: 2}
-  hudFont: {fileID: 12800000, guid: 913c64974f3f44f458e0eac852885f5e, type: 3}
+  boardFont: {fileID: 11400000, guid: a0ca6525a7a96664fa74b2a0cf7d365a, type: 2}
   backgroundSprite: {fileID: 21300000, guid: f55a1f493bf3ffb448545e3453fbaddf, type: 3}
   advisorPortrait: {fileID: 21300000, guid: 659475188d846d349b9f1dc3e391bd95, type: 3}
   advisorVictory: {fileID: 21300000, guid: d4ae5c43f9415234c864f64e7ad06028, type: 3}

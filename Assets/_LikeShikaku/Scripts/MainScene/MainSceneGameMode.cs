@@ -1,3 +1,5 @@
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -35,6 +37,14 @@ namespace MainScene
         private List<ShikakuLevelData> m_campaign;
         private CancellationTokenSource m_lifetime;
         private BattleHUD m_hud;
+        private AsyncOperationHandle<LevelDatabase> m_databaseHandle;
+        public BattleHUD HUD => m_hud;
+
+        public void AttachHUD(BattleHUD hud)
+        {
+            m_hud = hud;
+            m_hud.Bind(this);
+        }
         public GameAudio Audio { get; private set; }
         public bool IsDailyChallenge { get; private set; }
 
@@ -58,6 +68,7 @@ namespace MainScene
         private bool m_isStarting;
         public override async UniTask Init()
         {
+            UILoading.Report(.4f, "正在读取关卡");
             m_lifetime = CancellationTokenSource.CreateLinkedTokenSource(Application.exitCancellationToken);
             await UniTask.Yield(m_lifetime.Token);
             m_campaign = new List<ShikakuLevelData>();
@@ -93,7 +104,8 @@ namespace MainScene
             }
             else
             {
-                var database = Resources.Load<LevelDatabase>("Shikaku/LevelDatabase");
+                m_databaseHandle = Addressables.LoadAssetAsync<LevelDatabase>("Shikaku/LevelDatabase");
+                var database = await m_databaseHandle;
                 if (database != null && database.Levels.Count > 0)
                 {
                     foreach (var level in database.Levels)
@@ -122,13 +134,14 @@ namespace MainScene
             }
 
             Audio = gameObject.AddComponent<GameAudio>();
-            Audio.Init();
+            UILoading.Report(.6f, "正在准备音效");
+            await Audio.Init();
             m_battleManager = new BattleManager();
             m_battleManager.Init(this);
             if (m_battleSettings && m_battleSettings.ShowFallbackHUD)
             {
-                m_hud = gameObject.AddComponent<BattleHUD>();
-                m_hud.Bind(this);
+                UILoading.Report(.75f, "正在展开军师营帐");
+                await BattleScreenID.OpenAsync(this);
             }
 
             CurrentLevelIndex = 0;
@@ -161,6 +174,7 @@ namespace MainScene
             }
 
             await StartLevelAsync(CurrentLevelIndex, m_autoResume && !IsPlaytesting);
+            UILoading.Report(.95f, "正在整理布阵进度");
             if (!IsPlaytesting)
             {
                 m_hud?.ShowHome();
@@ -279,12 +293,19 @@ namespace MainScene
         {
             if (m_hud)
             {
-                m_hud.Unbind();
-                Destroy(m_hud);
+                if (Core.UI.UIManager.Instance)
+                {
+                    BattleScreenID.CloseAllInstances();
+                }
                 m_hud = null;
             }
 
             m_battleManager?.Clear();
+            if (m_databaseHandle.IsValid())
+            {
+                Addressables.Release(m_databaseHandle);
+                m_databaseHandle = default;
+            }
             if (Audio)
             {
                 Destroy(Audio);

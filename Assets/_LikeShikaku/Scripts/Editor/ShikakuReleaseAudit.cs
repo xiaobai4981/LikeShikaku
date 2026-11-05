@@ -117,7 +117,7 @@ namespace LikeShikaku.Editor
             }
 
             var settings = AssetDatabase.LoadAssetAtPath<BattleSettings>("Assets/_LikeShikaku/Content/MainScene/BattlePart/Config/BattleSettings.asset");
-            if (!settings || !settings.hudFont || !settings.boardFont || !settings.groundSprite)
+            if (!settings || !settings.boardFont || !settings.groundSprite)
             {
                 audit.errors.Add("美术或中文字体配置不完整。");
             }
@@ -130,6 +130,11 @@ namespace LikeShikaku.Editor
                         audit.errors.Add("兵种图片缺失：" + i);
                     }
                 }
+            }
+
+            if (settings && settings.boardFont && settings.boardFont.atlasPopulationMode != TMPro.AtlasPopulationMode.Static)
+            {
+                audit.errors.Add("棋盘字体必须使用静态 TMP 图集。");
             }
 
             foreach (string cue in new[]
@@ -146,7 +151,7 @@ namespace LikeShikaku.Editor
 
             )
             {
-                if (!Resources.Load<AudioClip>("Shikaku/Audio/" + cue))
+                if (!AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_LikeShikaku/Content/Campaign/Audio/" + cue + ".wav"))
                 {
                     audit.errors.Add("声音资源缺失：" + cue);
                 }

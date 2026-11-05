@@ -1,3 +1,6 @@
+using Cysharp.Threading.Tasks;
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -24,16 +27,25 @@ namespace MainScene.BattlePart.UI
         private bool m_suspended;
         private float m_lastPlay = -1;
         private E_GameSound m_lastSound;
-        public void Init()
+        private readonly List<AsyncOperationHandle<AudioClip>> m_handles = new List<AsyncOperationHandle<AudioClip>>();
+
+        private async UniTask<AudioClip> LoadClip(string name)
+        {
+            var handle = Addressables.LoadAssetAsync<AudioClip>("Shikaku/Audio/" + name);
+            m_handles.Add(handle);
+            return await handle;
+        }
+
+        public async UniTask Init()
         {
             m_music = gameObject.AddComponent<AudioSource>();
             m_effects = gameObject.AddComponent<AudioSource>();
             m_music.playOnAwake = m_effects.playOnAwake = false;
             m_music.loop = true;
-            m_music.clip = Resources.Load<AudioClip>("Shikaku/Audio/Camp");
+            m_music.clip = await LoadClip("Camp");
             foreach (E_GameSound sound in System.Enum.GetValues(typeof(E_GameSound)))
             {
-                m_clips[sound] = Resources.Load<AudioClip>("Shikaku/Audio/" + sound);
+                m_clips[sound] = await LoadClip(sound.ToString());
             }
 
             GamePreferences.Changed += Refresh;
@@ -122,6 +134,14 @@ namespace MainScene.BattlePart.UI
                 m_effects.Stop();
                 Destroy(m_effects);
             }
+            foreach (var handle in m_handles)
+            {
+                if (handle.IsValid())
+                {
+                    Addressables.Release(handle);
+                }
+            }
+            m_handles.Clear();
         }
     }
 }

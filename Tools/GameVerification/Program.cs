@@ -90,7 +90,7 @@ internal static class Program
         Assert(root != null, "Cannot locate project resources");
         foreach (var expected in ShikakuCampaign.CreateDefault())
         {
-            string path = Path.Combine(root.FullName, "Assets", "_LikeShikaku", "Resources", "Shikaku", "Levels", expected.id + ".asset");
+            string path = Path.Combine(root.FullName, "Assets", "_LikeShikaku", "Content", "Campaign", "Levels", expected.id + ".asset");
             string yaml = File.ReadAllText(path).Replace("\r\n", "\n");
             Assert(!Regex.IsMatch(yaml, @"^  (boundaries|special):", RegexOptions.Multiline), expected.id + " retired serialized rules");
             var size = Regex.Match(yaml, @"determinant: \{x: (\d+), y: (\d+)\}");

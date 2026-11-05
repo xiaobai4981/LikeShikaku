@@ -1,3 +1,4 @@
+using TMPro;
 using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -10,27 +11,27 @@ namespace MainScene.BattlePart.UI
     /// <summary>战斗操作界面，通过 BattleManager 操作对局。</summary>
     public sealed partial class BattleHUD : MonoBehaviour
     {
+        [SerializeField] private Button m_levelEntryPrefab;
+        [SerializeField] private float m_titlePulse = .022f;
         private MainSceneGameMode m_mode;
         private GameObject m_canvasObject;
         private GameObject m_picker;
         private GameObject m_eventObject;
         private RectTransform m_safe;
-        private RectTransform m_battleViewport;
         private RectTransform m_extraActions;
-        private Text m_title;
-        private Text m_campaignCaption;
+        private TextMeshProUGUI m_title;
+        private TextMeshProUGUI m_campaignCaption;
         private Image m_progressFill;
-        private Text m_status;
-        private Text m_formation;
-        private readonly Text[] m_armyLegend = new Text[4];
-        private Text m_lesson;
-        private Text m_message;
+        private TextMeshProUGUI m_status;
+        private TextMeshProUGUI m_formation;
+        private readonly TextMeshProUGUI[] m_armyLegend = new TextMeshProUGUI[4];
+        private TextMeshProUGUI m_lesson;
+        private TextMeshProUGUI m_message;
         private Button m_undo;
         private Button m_hint;
         private Button m_pause;
         private Button m_next;
         private Button m_skip;
-        private Font m_font;
         private Rect m_lastSafe;
         private bool m_pickerShouldResume;
         private bool m_wasSelecting;
@@ -38,92 +39,28 @@ namespace MainScene.BattlePart.UI
         public void Bind(MainSceneGameMode gameMode)
         {
             m_mode = gameMode;
-            m_font = LoadFont();
-            m_canvasObject = new GameObject("BattleHUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            m_canvasObject.transform.SetParent(transform, false);
-            var canvas = m_canvasObject.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 50;
-            var scaler = m_canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(900, 1200);
-            scaler.matchWidthOrHeight = .5f;
-            m_safe = Rect("SafeArea", m_canvasObject.transform);
-            Full(m_safe);
-            var panel = Image("BattlePanel", m_safe, new Color32(240, 226, 194, 250));
-            Anchor(panel.rectTransform, Vector2.zero, new Vector2(1, .34f));
-            panel.rectTransform.offsetMin = new Vector2(10, 6);
-            panel.rectTransform.offsetMax = new Vector2(-10, -4);
-            var viewport = Rect("Viewport", panel.transform);
-            Full(viewport);
-            m_battleViewport = viewport;
-            viewport.offsetMin = new Vector2(0, 120);
-            viewport.gameObject.AddComponent<RectMask2D>();
-            var content = Rect("Content", viewport);
-            content.anchorMin = new Vector2(0, 1);
-            content.anchorMax = Vector2.one;
-            content.pivot = new Vector2(.5f, 1);
-            content.sizeDelta = Vector2.zero;
-            content.anchoredPosition = Vector2.zero;
-            var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
-            layout.padding = new RectOffset(12, 12, 8, 8);
-            layout.spacing = 6;
-            content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            var scroll = panel.gameObject.AddComponent<ScrollRect>();
-            scroll.viewport = viewport;
-            scroll.content = content;
-            scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            m_title = Label(content, "八阵图", 27);
-            m_status = Label(content, "", 23);
-            m_formation = Label(content, "", 22);
-            var legendRow = Rect("ArmyLegend", content);
-            Height(legendRow.gameObject, 28);
-            var legendLayout = legendRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            legendLayout.childControlWidth = legendLayout.childControlHeight = true;
-            legendLayout.childForceExpandWidth = true;
+            m_canvasObject = gameObject;
+            m_safe = Node<RectTransform>(transform, "SafeArea");
+            m_title = Node<TextMeshProUGUI>(m_safe, "BattleTitle");
+            m_status = Node<TextMeshProUGUI>(m_safe, "Status");
+            m_formation = Node<TextMeshProUGUI>(m_safe, "Formation");
+            m_lesson = Node<TextMeshProUGUI>(m_safe, "Lesson");
+            m_message = Node<TextMeshProUGUI>(m_safe, "Message");
+            m_campaignCaption = Node<TextMeshProUGUI>(m_safe, "CampaignCaption");
+            m_progressFill = Node<Image>(m_safe, "Progress");
+            m_extraActions = Node<RectTransform>(m_safe, "TeachingActions");
             for (int i = 0; i < m_armyLegend.Length; i++)
             {
-                m_armyLegend[i] = Label(legendRow, ShikakuNames.Unit((E_ArmyType)(i + 1)) + "兵", 21);
+                m_armyLegend[i] = Node<TextMeshProUGUI>(m_safe, "Army" + i);
             }
-
-            m_lesson = Label(content, "", 23);
-            m_message = Label(content, "", 23);
-            var row = Rect("Actions", panel.transform);
-            Anchor(row, Vector2.zero, new Vector2(1, 0));
-            row.offsetMin = new Vector2(12, 12);
-            row.offsetMax = new Vector2(-12, 62);
-            Height(row.gameObject, 50);
-            var horizontal = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            horizontal.childControlWidth = true;
-            horizontal.childControlHeight = true;
-            horizontal.childForceExpandWidth = true;
-            horizontal.childForceExpandHeight = true;
-            horizontal.spacing = 6;
-            m_undo = Button(row, "撤销", () => m_mode.BattleManager.Undo());
-            m_hint = Button(row, "提示", () => m_mode.BattleManager.Hint());
-            Button(row, "重试", ConfirmRestart);
-            m_pause = Button(row, "暂停", () => m_mode.TogglePause());
-            Button(row, "选关", OpenPicker);
-            var extras = Rect("TeachingActions", panel.transform);
-            m_extraActions = extras;
-            Anchor(extras, Vector2.zero, new Vector2(1, 0));
-            extras.offsetMin = new Vector2(12, 70);
-            extras.offsetMax = new Vector2(-12, 116);
-            Height(extras.gameObject, 46);
-            var extraLayout = extras.gameObject.AddComponent<HorizontalLayoutGroup>();
-            extraLayout.childControlWidth = true;
-            extraLayout.childControlHeight = true;
-            extraLayout.childForceExpandWidth = true;
-            extraLayout.childForceExpandHeight = true;
-            extraLayout.spacing = 8;
-            m_skip = Button(extras, "跳过教学", () => m_mode.BattleManager.SkipTutorial());
-            m_next = Button(extras, "下一关", () => m_mode.NextLevel());
-            Label(content, "一阵一令 · 数字为格数 · 点击军阵可撤回", 19);
+            var actions = Node<RectTransform>(m_safe, "Actions");
+            m_undo = Wire(actions, "Undo", () => m_mode.BattleManager.Undo());
+            m_hint = Wire(actions, "Hint", () => m_mode.BattleManager.Hint());
+            Wire(actions, "Retry", ConfirmRestart);
+            m_pause = Wire(actions, "PauseButton", m_mode.TogglePause);
+            Wire(actions, "Pick", OpenPicker);
+            m_skip = Wire(m_extraActions, "Skip", () => m_mode.BattleManager.SkipTutorial());
+            m_next = Wire(m_extraActions, "NextBattle", m_mode.NextLevel);
             if (!EventSystem.current)
             {
                 m_eventObject = new GameObject("BattleEventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -131,39 +68,9 @@ namespace MainScene.BattlePart.UI
                 m_eventObject.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
 
-            CreateChapterBar();
             m_mode.BattleManager.Changed += OnChanged;
             RefreshSafeArea();
             Refresh();
-        }
-
-        private static Font LoadFont()
-        {
-            try
-            {
-                var names = Font.GetOSInstalledFontNames();
-                foreach (var candidate in new[]
-                {
-                    "Microsoft YaHei",
-                    "Noto Sans CJK SC",
-                    "PingFang SC",
-                    "SimHei",
-                    "Arial Unicode MS"
-                }
-
-                )
-                {
-                    if (Array.IndexOf(names, candidate) >= 0)
-                    {
-                        return Font.CreateDynamicFontFromOSFont(candidate, 26);
-                    }
-                }
-            }
-            catch
-            { /* Platforms without OS fonts require assigning a bundled Font below. */
-            }
-
-            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
         private void OnChanged(BattleChangedEvent value)
@@ -201,12 +108,11 @@ namespace MainScene.BattlePart.UI
             m_undo.interactable = model.CanUndo && !m_picker;
             m_hint.interactable = playable;
             m_pause.interactable = !m_picker && (playable || model.Status == E_ShikakuPlayStatus.Paused);
-            m_pause.GetComponentInChildren<Text>().text = model.Status == E_ShikakuPlayStatus.Paused ? "继续" : "暂停";
+            m_pause.GetComponentInChildren<TextMeshProUGUI>().text = model.Status == E_ShikakuPlayStatus.Paused ? "继续" : "暂停";
             m_skip.gameObject.SetActive(model.InLesson && playable);
             m_next.gameObject.SetActive(!m_mode.IsDailyChallenge && model.Status == E_ShikakuPlayStatus.Won && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count);
             bool extraVisible = m_skip.gameObject.activeSelf || m_next.gameObject.activeSelf;
             m_extraActions.gameObject.SetActive(extraVisible);
-            m_battleViewport.offsetMin = new Vector2(0, extraVisible ? 120 : 70);
             RefreshMenus();
         }
 
@@ -222,7 +128,6 @@ namespace MainScene.BattlePart.UI
                 RefreshSafeArea();
             }
 
-            UpdateMenuLayout();
             UpdatePresentation();
             var model = m_mode.BattleManager?.ShikakuModel;
             if (model == null)
@@ -275,7 +180,6 @@ namespace MainScene.BattlePart.UI
             if (m_picker)
             {
                 m_picker.SetActive(false);
-                Destroy(m_picker);
                 m_picker = null;
             }
 
@@ -294,13 +198,6 @@ namespace MainScene.BattlePart.UI
                 m_mode.BattleManager.Changed -= OnChanged;
             }
 
-            if (m_canvasObject)
-            {
-                m_canvasObject.SetActive(false);
-                Destroy(m_canvasObject);
-                m_canvasObject = null;
-            }
-
             if (m_eventObject)
             {
                 m_eventObject.SetActive(false);
@@ -316,76 +213,37 @@ namespace MainScene.BattlePart.UI
             Unbind();
         }
 
-        private RectTransform Rect(string name, Transform parent)
+        private static T Node<T>(Transform parent, string key) where T : Component
         {
-            var obj = new GameObject(name, typeof(RectTransform));
-            obj.transform.SetParent(parent, false);
-            return (RectTransform)obj.transform;
-        }
-
-        private Image Image(string name, Transform parent, Color color)
-        {
-            var rect = Rect(name, parent);
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = color;
-            return image;
-        }
-
-        private Text Label(Transform parent, string text, int size)
-        {
-            var rect = Rect("Text", parent);
-            var label = rect.gameObject.AddComponent<Text>();
-            label.font = m_mode && m_mode.BattleSettings && m_mode.BattleSettings.hudFont ? m_mode.BattleSettings.hudFont : m_font;
-            label.text = text;
-            label.color = m_ink;
-            label.fontSize = size;
-            label.supportRichText = false;
-            label.raycastTarget = false;
-            label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            return label;
-        }
-
-        private Button Button(Transform parent, string text, UnityEngine.Events.UnityAction callback)
-        {
-            var image = Image(text, parent, new Color32(212, 194, 153, 255));
-            var button = image.gameObject.AddComponent<Button>();
-            image.gameObject.AddComponent<ButtonMotion>();
-            var colors = button.colors;
-            colors.highlightedColor = new Color(1, .94f, .78f);
-            colors.pressedColor = new Color(.78f, .7f, .5f);
-            colors.disabledColor = new Color(.55f, .55f, .55f, .6f);
-            button.colors = colors;
-            var outline = image.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color(.45f, .33f, .15f, .5f);
-            outline.effectDistance = new Vector2(1, -1);
-            button.targetGraphic = image;
-            var label = Label(image.transform, text, 24);
-            Full(label.rectTransform);
-            label.alignment = TextAnchor.MiddleCenter;
-            button.onClick.AddListener(() =>
+            foreach (var component in parent.GetComponentsInChildren<T>(true))
             {
-                m_mode?.Audio?.Play(E_GameSound.Click);
-                callback?.Invoke();
-            });
+                if (component.name == key)
+                {
+                    return component;
+                }
+            }
+            throw new InvalidOperationException($"UI Prefab 缺少节点 {key}（{typeof(T).Name}）");
+        }
+
+        private Button Wire(Transform parent, string key, UnityEngine.Events.UnityAction action, string caption = null)
+        {
+            var button = Node<Button>(parent, key);
+            Wire(button, action, caption);
             return button;
         }
 
-        private static void Height(GameObject obj, float height)
+        private void Wire(Button button, UnityEngine.Events.UnityAction action, string caption = null)
         {
-            var layout = obj.AddComponent<LayoutElement>();
-            layout.minHeight = layout.preferredHeight = height;
-        }
-
-        private static void Full(RectTransform rect)
-        {
-            Anchor(rect, Vector2.zero, Vector2.one);
-        }
-
-        private static void Anchor(RectTransform rect, Vector2 min, Vector2 max)
-        {
-            rect.anchorMin = min;
-            rect.anchorMax = max;
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            if (caption != null)
+            {
+                button.GetComponentInChildren<TextMeshProUGUI>(true).text = caption;
+            }
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() =>
+            {
+                m_mode?.Audio?.Play(E_GameSound.Click);
+                action();
+            });
         }
     }
 }
