@@ -2,6 +2,7 @@ using Common.Level;
 using Core;
 using System;
 using System.Collections.Generic;
+using MainScene.BattlePart.UI;
 using TMPro;
 using UnityEngine;
 
@@ -20,16 +21,29 @@ namespace MainScene.BattlePart.Shikaku
         private TMP_Text m_tipText = null;
         public Color normalColor = Color.white;
         public Color previewColor = Color.cyan;
-        public Color successColor = Color.green;
         public Color errorColor = Color.red;
         private MainSceneGameMode m_gameMode;
         private readonly List<ShikakuCell> m_shikakuCells = new List<ShikakuCell>();
         private readonly List<LineRenderer> m_lines = new List<LineRenderer>();
+        private readonly Dictionary<ShikakuRect, FormationCard> m_cards = new Dictionary<ShikakuRect, FormationCard>();
+        private readonly Stack<FormationCard> m_unusedCards = new Stack<FormationCard>();
+        private readonly HashSet<ShikakuRect> m_activeRegions = new HashSet<ShikakuRect>();
+        private readonly List<ShikakuRect> m_removedRegions = new List<ShikakuRect>();
+        private Transform m_cardRoot;
+        private FormationCard m_previewCard;
+        private Sprite m_cardShape;
+        private SpriteRenderer m_backdrop;
+        private static readonly int s_skyMotion = Shader.PropertyToID("_SkyMotion");
+        private static readonly int s_backdropTexture = Shader.PropertyToID("_MainTex");
+        private MaterialPropertyBlock m_backdropProperties;
+        private bool m_backdropMoving;
         private float m_blockSpacing;
+        private float m_cardGap;
         private ShikakuLevelData m_level;
         private int m_drawnRevision = -1;
         private ShikakuRect? m_drawnSelection;
-        private int m_lastResultVersion = -1;
+        private enum PreviewKind { Drag, Hint, Error }
+        private PreviewKind m_drawnPreview;
         private Rect m_oldRect;
         private float m_oldSize;
         private Vector3 m_oldCameraPosition;
@@ -37,6 +51,7 @@ namespace MainScene.BattlePart.Shikaku
         private Material m_lineMaterial;
         private ShikakuEffects m_effects;
         private Vector2 m_screenSize;
+        private float m_boardEntrance = -1;
         public Camera GameCamera => m_camera;
         public Transform MapRoot => m_mapRoot;
         public LayerMask CellLayer => m_cellLayer;
@@ -49,6 +64,7 @@ namespace MainScene.BattlePart.Shikaku
         public void Init(MainSceneGameMode gameMode, ShikakuLevelData data)
         {
             ClearMap();
+            m_boardEntrance = -1;
             m_gameMode = gameMode;
             m_level = data;
             if (!m_camera)
@@ -74,6 +90,7 @@ namespace MainScene.BattlePart.Shikaku
             }
 
             m_blockSpacing = Mathf.Max(.1f, gameMode.BattleSettings.BlockSpacing);
+            m_cardGap = m_blockSpacing * Mathf.Clamp(gameMode.BattleSettings.CellGapPercent, 4, 30) / 100f;
             if (m_cellLayer.value == 0)
             {
                 m_cellLayer = 1;
@@ -120,16 +137,47 @@ namespace MainScene.BattlePart.Shikaku
                     }
 
                     m_shikakuCells.Add(cell);
-                    cell.Init(row, col, normalColor, previewColor, successColor, errorColor);
-                    float fraction = 1 - Mathf.Clamp(gameMode.BattleSettings.CellGapPercent, 0, 40) / 100f;
-                    cell.Configure(data, gameMode.BattleSettings, new Vector2(m_blockSpacing * fraction / Mathf.Max(.001f, Mathf.Abs(obj.transform.localScale.x)), m_blockSpacing * fraction / Mathf.Max(.001f, Mathf.Abs(obj.transform.localScale.y))));
+                    cell.Init(row, col, normalColor);
+                    cell.Configure(data, gameMode.BattleSettings, new Vector2(
+                        m_blockSpacing / Mathf.Max(.001f, Mathf.Abs(obj.transform.localScale.x)),
+                        m_blockSpacing / Mathf.Max(.001f, Mathf.Abs(obj.transform.localScale.y))));
                 }
             }
+
+            var reference = m_shikakuCells[0].GetComponent<SpriteRenderer>();
+            if (gameMode.BattleSettings.battleBackdropSprite && m_camera.orthographic)
+            {
+                var backdrop = new GameObject("BattleBackdrop");
+                backdrop.transform.SetParent(m_camera.transform, false);
+                backdrop.transform.localPosition = Vector3.forward * (m_camera.nearClipPlane + 1);
+                m_backdrop = backdrop.AddComponent<SpriteRenderer>();
+                m_backdrop.sprite = gameMode.BattleSettings.battleBackdropSprite;
+                var material = gameMode.BattleSettings.battleBackdropMaterial;
+                if (material && material.shader.isSupported)
+                {
+                    m_backdrop.sharedMaterial = material;
+                    m_backdropProperties ??= new MaterialPropertyBlock();
+                    m_backdropProperties.SetTexture(s_backdropTexture, m_backdrop.sprite.texture);
+                    m_backdropProperties.SetVector(s_skyMotion, Vector4.zero);
+                    m_backdrop.SetPropertyBlock(m_backdropProperties);
+                }
+                else
+                {
+                    m_backdrop.sharedMaterial = reference.sharedMaterial;
+                }
+                m_backdrop.sortingLayerID = reference.sortingLayerID;
+                m_backdrop.sortingOrder = reference.sortingOrder - 100;
+            }
+            m_cardRoot = new GameObject("FormationCards").transform;
+            m_cardRoot.SetParent(m_mapRoot, false);
+            m_cardShape = gameMode.BattleSettings.formationCardSprite ? gameMode.BattleSettings.formationCardSprite : reference.sprite;
+            m_previewCard = FormationCard.Create(m_cardRoot, m_cardShape, reference, true);
+            m_previewCard.gameObject.SetActive(false);
 
             var effectsObject = new GameObject("FormationEffects");
             effectsObject.transform.SetParent(m_mapRoot, false);
             m_effects = effectsObject.AddComponent<ShikakuEffects>();
-            m_effects.Init(gameMode, m_blockSpacing, m_shikakuCells[0].GetComponent<SpriteRenderer>());
+            m_effects.Init(gameMode, m_blockSpacing, reference);
             Physics2D.SyncTransforms();
             FitCamera();
             if (m_tipText)
@@ -155,38 +203,21 @@ namespace MainScene.BattlePart.Shikaku
                 FitCamera();
             }
 
-            ShikakuRect? selection = model.IsSelecting ? ShikakuRect.Between(new GridCell(model.StartCell.x, model.StartCell.y), new GridCell(model.EndCell.x, model.EndCell.y)) : model.HintRectangle;
-            Color? selectionColor = null;
-            if (selection.HasValue)
-            {
-                ArmyOrder selectedOrder = null;
-                int orders = 0;
-                foreach (var order in m_level.clues)
-                {
-                    if (selection.Value.Contains(order.cell))
-                    {
-                        selectedOrder = order;
-                        orders++;
-                    }
-                }
-
-                if (orders == 1)
-                {
-                    selectionColor = m_gameMode.BattleSettings.UnitColor(selectedOrder.unit);
-                }
-            }
-
+            bool reducedMotion = GamePreferences.ReducedMotion;
+            UpdateBackdrop(reducedMotion);
+            float entrance = reducedMotion || m_boardEntrance < 0 ? 1 : Time.unscaledTime - m_boardEntrance;
             foreach (var cell in m_shikakuCells)
             {
-                cell.Sync(model, selectionColor);
+                cell.Sync(model, entrance, reducedMotion);
             }
 
-            if (m_drawnRevision != model.Revision || !m_drawnSelection.Equals(selection))
+            if (m_drawnRevision != model.Revision)
             {
+                SyncCards(model);
+                DrawSupportLinks(model);
                 m_drawnRevision = model.Revision;
-                m_drawnSelection = selection;
-                DrawBorders(model, selection, selectionColor ?? previewColor);
             }
+            SyncPreview(model);
 
             if (m_tipText)
             {
@@ -201,7 +232,11 @@ namespace MainScene.BattlePart.Shikaku
             }
 
             m_effects?.Sync(model);
-            m_lastResultVersion = model.ResultVersion;
+        }
+
+        public void PlayBoardEntrance()
+        {
+            m_boardEntrance = Time.unscaledTime;
         }
 
         private void FitCamera()
@@ -210,6 +245,7 @@ namespace MainScene.BattlePart.Shikaku
             var settings = m_gameMode.BattleSettings;
             if (!settings.AutoFitCamera || !m_camera.orthographic)
             {
+                FitBackdrop();
                 return;
             }
 
@@ -223,8 +259,8 @@ namespace MainScene.BattlePart.Shikaku
 
             var safe = Screen.safeArea;
             float safeHeight = safe.height / Mathf.Max(1, Screen.height);
-            float height = Mathf.Min(Mathf.Clamp(settings.BoardViewportHeight, .35f, .9f), safeHeight * .56f);
-            float boardCenter = (safe.yMin + safe.height * .64f) / Mathf.Max(1, Screen.height);
+            float height = Mathf.Min(Mathf.Clamp(settings.BoardViewportHeight, .35f, .9f), safeHeight * .64f);
+            float boardCenter = (safe.yMin + safe.height * .55f) / Mathf.Max(1, Screen.height);
             // 保持全屏清屏，通过相机中心偏移为下方界面留位置，避免弹窗关闭后残影。
             m_camera.rect = new Rect(0, 0, 1, 1);
             var bounds = new Bounds(m_mapRoot.TransformPoint(Vector3.zero), Vector3.zero);
@@ -252,19 +288,142 @@ namespace MainScene.BattlePart.Shikaku
             m_camera.orthographicSize = Mathf.Max(bounds.extents.y / height, bounds.extents.x / (aspect * Mathf.Max(.1f, safe.width / Mathf.Max(1, Screen.width)))) + Mathf.Max(0, settings.CameraPadding);
             var p = m_camera.transform.position;
             m_camera.transform.position = new Vector3(bounds.center.x - (safe.center.x / Mathf.Max(1, Screen.width) * 2 - 1) * m_camera.orthographicSize * aspect, bounds.center.y - (boardCenter * 2 - 1) * m_camera.orthographicSize, p.z);
+            FitBackdrop();
         }
 
-        private void DrawBorders(ShikakuModel model, ShikakuRect? selection, Color selectionColor)
+        private void FitBackdrop()
         {
-            int used = 0;
-            foreach (var rect in model.Regions)
+            if (!m_backdrop)
             {
-                var order = m_level.clues.Find(x => rect.Contains(x.cell));
-                // 边框略向军阵内部收，避免相邻军阵的不同颜色互相覆盖。
-                DrawRectBorder(ref used, rect, .46f, .045f, m_gameMode.BattleSettings.UnitColor(order.unit));
+                return;
             }
 
-            // 只显示已经成立的接应，不提前透露未部署军阵的边界。
+            var art = m_backdrop.sprite.bounds.size;
+            float height = m_camera.orthographicSize * 2;
+            m_backdrop.transform.localScale = new Vector3(height * m_camera.aspect / art.x, height / art.y, 1);
+        }
+
+        private void UpdateBackdrop(bool reducedMotion)
+        {
+            if (!m_backdrop || m_backdrop.sharedMaterial != m_gameMode.BattleSettings.battleBackdropMaterial
+                || (reducedMotion && !m_backdropMoving))
+            {
+                return;
+            }
+
+            m_backdropMoving = !reducedMotion;
+            float time = Time.unscaledTime;
+            var sky = reducedMotion ? Vector4.zero : new Vector4(
+                Mathf.Sin(time * .32f) * .025f, Mathf.Sin(time * .41f + .4f) * .034f, .075f, 0);
+            m_backdropProperties.SetVector(s_skyMotion, sky);
+            m_backdrop.SetPropertyBlock(m_backdropProperties);
+        }
+
+        private Vector3 CardCenter(ShikakuRect rect) =>
+            (CellLocal(rect.top, rect.left) + CellLocal(rect.bottom, rect.right)) * .5f;
+
+        private Vector2 CardSize(ShikakuRect rect) =>
+            new Vector2(rect.Width, rect.Height) * m_blockSpacing - Vector2.one * m_cardGap;
+
+        private void SyncCards(ShikakuModel model)
+        {
+            m_activeRegions.Clear();
+            foreach (var rect in model.Regions)
+            {
+                m_activeRegions.Add(rect);
+            }
+            m_removedRegions.Clear();
+            foreach (var pair in m_cards)
+            {
+                if (!m_activeRegions.Contains(pair.Key))
+                {
+                    pair.Value.gameObject.SetActive(false);
+                    m_unusedCards.Push(pair.Value);
+                    m_removedRegions.Add(pair.Key);
+                }
+            }
+            foreach (var rect in m_removedRegions)
+            {
+                m_cards.Remove(rect);
+            }
+
+            var settings = m_gameMode.BattleSettings;
+            var reference = m_shikakuCells[0].GetComponent<SpriteRenderer>();
+            foreach (var rect in model.Regions)
+            {
+                if (m_cards.ContainsKey(rect))
+                {
+                    continue;
+                }
+                var card = m_unusedCards.Count > 0 ? m_unusedCards.Pop() : FormationCard.Create(m_cardRoot, m_cardShape, reference, false);
+                var order = m_level.clues.Find(clue => rect.Contains(clue.cell));
+                card.Place(CardCenter(rect), CardSize(rect), m_blockSpacing, settings.UnitColor(order.unit), settings.Unit(order.unit), m_drawnRevision >= 0);
+                m_cards.Add(rect, card);
+            }
+        }
+
+        private void SyncPreview(ShikakuModel model)
+        {
+            var kind = PreviewKind.Drag;
+            ShikakuRect? selection;
+            if (model.IsSelecting)
+            {
+                selection = ShikakuRect.Between(new GridCell(model.StartCell.x, model.StartCell.y),
+                    new GridCell(model.EndCell.x, model.EndCell.y));
+            }
+            else if (model.ErrorRectangle.HasValue)
+            {
+                kind = PreviewKind.Error;
+                selection = model.ErrorRectangle;
+            }
+            else
+            {
+                kind = PreviewKind.Hint;
+                selection = model.HintRectangle;
+            }
+
+            if (m_drawnSelection.Equals(selection) && m_drawnPreview == kind)
+            {
+                return;
+            }
+            m_drawnSelection = selection;
+            m_drawnPreview = kind;
+            if (!selection.HasValue || selection.Value.Width < 1 || selection.Value.Height < 1
+                || !m_level.InBounds(new GridCell(selection.Value.top, selection.Value.left))
+                || !m_level.InBounds(new GridCell(selection.Value.bottom, selection.Value.right)))
+            {
+                m_previewCard.gameObject.SetActive(false);
+                return;
+            }
+
+            var rect = selection.Value;
+            Color color = kind == PreviewKind.Error ? errorColor : kind == PreviewKind.Hint ? new Color32(59, 126, 174, 255) : previewColor;
+            if (kind == PreviewKind.Drag)
+            {
+                ArmyOrder order = null;
+                foreach (var clue in m_level.clues)
+                {
+                    if (rect.Contains(clue.cell))
+                    {
+                        if (order != null)
+                        {
+                            order = null;
+                            break;
+                        }
+                        order = clue;
+                    }
+                }
+                if (order != null)
+                {
+                    color = m_gameMode.BattleSettings.UnitColor(order.unit);
+                }
+            }
+            m_previewCard.Preview(CardCenter(rect), CardSize(rect), m_blockSpacing, color);
+        }
+
+        private void DrawSupportLinks(ShikakuModel model)
+        {
+            int used = 0;
             if (m_level.requireArcherSupport)
             {
                 foreach (var archer in model.Regions)
@@ -277,21 +436,17 @@ namespace MainScene.BattlePart.Shikaku
 
                     foreach (var guard in model.Regions)
                     {
-                        var guardOrder = m_level.clues.Find(x => guard.Contains(x.cell));
-                        if (ShikakuRules.IsGuard(guardOrder.unit) && archer.SharesEdge(guard))
+                        if (!archer.SharesEdge(guard))
                         {
-                            var a = (CellLocal(archer.top, archer.left) + CellLocal(archer.bottom, archer.right)) * .5f;
-                            var b = (CellLocal(guard.top, guard.left) + CellLocal(guard.bottom, guard.right)) * .5f;
-                            a.z = b.z = -.12f;
-                            DrawLine(ref used, new[] { a, b }, .025f, new Color(.12f, .65f, .68f));
+                            continue;
+                        }
+                        var guardOrder = m_level.clues.Find(x => guard.Contains(x.cell));
+                        if (ShikakuRules.IsGuard(guardOrder.unit))
+                        {
+                            DrawSupportLink(ref used, archer, guard);
                         }
                     }
                 }
-            }
-
-            if (selection.HasValue)
-            {
-                DrawRectBorder(ref used, selection.Value, .49f, .065f, selectionColor);
             }
 
             for (int i = used; i < m_lines.Count; i++)
@@ -300,11 +455,13 @@ namespace MainScene.BattlePart.Shikaku
             }
         }
 
-        private void DrawRectBorder(ref int used, ShikakuRect rect, float extent, float width, Color color)
+        private void DrawSupportLink(ref int used, ShikakuRect a, ShikakuRect b)
         {
-            var topLeft = CellLocal(rect.top, rect.left) + new Vector3(-m_blockSpacing * extent, m_blockSpacing * extent, -.1f);
-            var bottomRight = CellLocal(rect.bottom, rect.right) + new Vector3(m_blockSpacing * extent, -m_blockSpacing * extent, -.1f);
-            DrawLine(ref used, new[] { topLeft, new Vector3(bottomRight.x, topLeft.y, -.1f), bottomRight, new Vector3(topLeft.x, bottomRight.y, -.1f), topLeft }, width, color);
+            bool horizontal = a.right + 1 == b.left || b.right + 1 == a.left;
+            var edge = (CellLocal(Math.Max(a.top, b.top), Math.Max(a.left, b.left))
+                + CellLocal(Math.Min(a.bottom, b.bottom), Math.Min(a.right, b.right))) * .5f;
+            var reach = (horizontal ? Vector3.right : Vector3.up) * (m_cardGap * .5f + m_blockSpacing * .095f);
+            DrawLine(ref used, new[] { edge - reach, edge + reach }, .053f, new Color(.14f, .66f, .69f));
         }
 
         private void DrawLine(ref int used, Vector3[] points, float width, Color color)
@@ -320,6 +477,7 @@ namespace MainScene.BattlePart.Shikaku
                 obj.transform.SetParent(m_mapRoot, false);
                 line = obj.AddComponent<LineRenderer>();
                 line.useWorldSpace = false;
+                line.numCapVertices = 4;
                 if (!m_lineMaterial)
                 {
                     m_lineMaterial = new Material(Shader.Find("Sprites/Default"));
@@ -342,6 +500,13 @@ namespace MainScene.BattlePart.Shikaku
 
         public void ClearMap()
         {
+            if (m_backdrop)
+            {
+                m_backdrop.enabled = false;
+                Destroy(m_backdrop.gameObject);
+                m_backdrop = null;
+                m_backdropMoving = false;
+            }
             if (m_effects)
             {
                 m_effects.gameObject.SetActive(false);
@@ -375,7 +540,18 @@ namespace MainScene.BattlePart.Shikaku
             }
 
             m_lines.Clear();
-            m_drawnRevision = m_lastResultVersion = -1;
+            if (m_cardRoot)
+            {
+                m_cardRoot.gameObject.SetActive(false);
+                Destroy(m_cardRoot.gameObject);
+                m_cardRoot = null;
+            }
+            m_cards.Clear();
+            m_unusedCards.Clear();
+            m_activeRegions.Clear();
+            m_removedRegions.Clear();
+            m_previewCard = null;
+            m_drawnRevision = -1;
             m_drawnSelection = null;
             if (m_lineMaterial)
             {

@@ -10,7 +10,7 @@ namespace MainScene.BattlePart.Shikaku.Tests
         {
             var report = new List<string>();
             var levels = ShikakuCampaign.CreateDefault();
-            Check(levels.Count == 60, "Default campaign contains 60 levels");
+            Check(levels.Count == 120, "Default campaign contains 120 levels");
             foreach (var level in levels)
             {
                 Check(level.Inspect().Count == 0, level.id + " configuration");
@@ -40,6 +40,7 @@ namespace MainScene.BattlePart.Shikaku.Tests
             one.clues.Add(new ArmyOrder { cell = new GridCell(0, 0), area = 1 });
             Check(new ShikakuModel(one).Submit(new ShikakuRect(0, 0, 0, 0)).IsValid, "Area-one order is supported");
             report.Add("Single-cell region supported");
+            CheckHiddenArea(report);
             var exam = levels[19];
             Check(ShikakuRules.Validate(exam, new ShikakuRect(-1, 0, 0, 0)).failure == E_ShikakuRuleFailure.OutsideBoard, "Outside board");
             var fullSolution = ShikakuSolver.Solve(exam, null, 1).solutions[0];
@@ -323,6 +324,29 @@ namespace MainScene.BattlePart.Shikaku.Tests
             network.Submit(new ShikakuRect(0, 0, 3, 3));
             var finished = new ShikakuModel(shared);
             Check(finished.Restore(network.Capture()) && finished.Status == E_ShikakuPlayStatus.Won, "Supported complete formation restores as won");
+        }
+
+        private static void CheckHiddenArea(List<string> report)
+        {
+            var level = new ShikakuLevelData { id = "hidden-order", rows = 1, cols = 3 };
+            var hidden = new ArmyOrder { cell = new GridCell(0, 0), area = 2 };
+            level.clues.Add(hidden);
+            level.clues.Add(new ArmyOrder { cell = new GridCell(0, 2), area = 1 });
+            var oldSession = new ShikakuModel(level);
+            var correct = new ShikakuRect(0, 0, 0, 1);
+            Check(oldSession.Submit(correct).IsValid, "Prepare progress before hiding the order");
+            var saved = oldSession.Capture();
+            string fingerprint = level.Fingerprint();
+
+            hidden.hideArea = true;
+            Check(hidden.AreaLabel() == "?" && hidden.AreaLabel(true) == "2", "Hidden order label is revealed upon deployment");
+            var wrong = ShikakuRules.Validate(level, ShikakuRect.Between(hidden.cell, hidden.cell));
+            Check(wrong.failure == E_ShikakuRuleFailure.AreaMismatch && !wrong.message.Contains("2"), "Invalid attempts must not reveal the hidden area");
+            Check(ShikakuRules.Validate(level, correct).IsValid, "The real area remains legal");
+            var restored = new ShikakuModel(level);
+            Check(level.Fingerprint() == fingerprint && restored.Restore(saved) && restored.RegionAt(hidden.cell) >= 0,
+                "Showing the area as a question mark preserves existing deployments");
+            report.Add("Hidden orders keep their real area, hide it in error feedback and preserve existing saves");
         }
 
         private static GridCell FindEmptyClueCell(ShikakuLevelData level)

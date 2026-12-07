@@ -20,19 +20,28 @@ namespace MainScene.BattlePart.UI
             }
 
             m_showingHome = true;
+            m_presentedModel = null;
+            m_chapter.gameObject.SetActive(false);
+            m_battlePanel.gameObject.SetActive(false);
             m_mode.ReturnToCampaign();
             ClearOverlay(ref m_settingsOverlay);
             ClearOverlay(ref m_confirmOverlay);
-            ClosePicker(false);
+            ClearOverlay(ref m_helpOverlay);
             ClearOverlay(ref m_pauseOverlay);
             ClearOverlay(ref m_resultOverlay);
             ClearOverlay(ref m_homeOverlay);
             m_mode.BattleManager.OpenMenu();
-            var content = CreateMenu("Home", null, null, m_mode.BattleSettings.advisorPortrait, out m_homeOverlay);
+            var content = CreateMenu("Home", null, null, out m_homeOverlay);
             var model = m_mode.BattleManager.ShikakuModel;
-            string action = model != null && (model.CoveredArea > 0 || model.Errors > 0) ? "继续布阵" : "开始布阵";
-            Wire(content, "Start", StartPlaying, action);
-            Wire(content, "Select", () => { HideHome(); OpenPicker(); });
+            bool advance = model?.Status == E_ShikakuPlayStatus.Won && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count;
+            bool hasProgress = model != null && (model.CoveredArea > 0 || model.Errors > 0 || m_mode.CurrentLevelIndex > 0);
+            string action = model?.Status == E_ShikakuPlayStatus.Won && !advance ? "重新布阵" : hasProgress ? "继续布阵" : "开始布阵";
+            var start = Wire(content, "Start", StartPlaying, action);
+            Node<TextMeshProUGUI>(start.transform, "Subtitle").text = $"第 {m_mode.CurrentLevelIndex + (advance ? 2 : 1)} 关";
+            var idleMotion = content.GetComponent<HomeIdleMotion>() ?? content.gameObject.AddComponent<HomeIdleMotion>();
+            idleMotion.Play(Node<RectTransform>(content, "Background"), Node<RectTransform>(start.transform, "Arrow"), Node<RectTransform>(content, "Advisor"),
+                Node<RectTransform>(content, "FormationMedallion"), Node<RectTransform>(content, "HeroUnit0"),
+                Node<RectTransform>(content, "HeroUnit1"), Node<RectTransform>(content, "HeroUnit2"));
             Wire(content, "Daily", () => { HideHome(); m_mode.StartDailyChallenge(); })
                 .gameObject.SetActive(!m_mode.IsPlaytesting);
             Wire(content, "HelpButton", ShowHelp);
@@ -78,6 +87,8 @@ namespace MainScene.BattlePart.UI
         private void HideHome()
         {
             m_showingHome = false;
+            m_chapter.gameObject.SetActive(true);
+            m_battlePanel.gameObject.SetActive(true);
             ClearOverlay(ref m_settingsOverlay);
             ClearOverlay(ref m_homeOverlay);
             ClearOverlay(ref m_helpOverlay);
@@ -87,13 +98,6 @@ namespace MainScene.BattlePart.UI
         {
             if (m_showingHome || m_mode == null)
             {
-                return;
-            }
-
-            if (m_picker)
-            {
-                ClearOverlay(ref m_pauseOverlay);
-                ClearOverlay(ref m_resultOverlay);
                 return;
             }
 
@@ -115,7 +119,8 @@ namespace MainScene.BattlePart.UI
                 m_finishTime = Time.unscaledTime;
             }
 
-            bool ready = !finished || GamePreferences.ReducedMotion || Time.unscaledTime - m_finishTime >= .85f;
+            float hold = model.Status == E_ShikakuPlayStatus.Won ? .72f : .42f;
+            bool ready = !finished || GamePreferences.ReducedMotion || Time.unscaledTime - m_finishTime >= hold;
             if (finished && ready && m_resultOverlay == null)
             {
                 ClearOverlay(ref m_pauseOverlay);
@@ -132,11 +137,25 @@ namespace MainScene.BattlePart.UI
                 }
 
                 string detail = won ? $"获得 {model.Stars} 星 · 失误 {model.Errors} 次 · 提示 {model.HintsUsed} 次" : "整顿旗鼓，再试一次。";
-                var content = CreateMenu("Result", heading, detail, won ? m_mode.BattleSettings.advisorVictory : m_mode.BattleSettings.advisorPortrait, out m_resultOverlay);
+                var content = CreateMenu("Result", heading, detail, out m_resultOverlay);
+                var resultPage = (RectTransform)content;
+                var resultPanel = Node<RectTransform>(resultPage, "Parchment");
+                resultPage.GetComponent<Image>().color = won ? new Color32(249, 224, 161, 255) : new Color32(19, 35, 31, 161);
+                Node<Image>(resultPage, "Background").gameObject.SetActive(won);
+                resultPanel.anchorMin = won ? new Vector2(.075f, .12f) : new Vector2(.10f, .375f);
+                resultPanel.anchorMax = won ? new Vector2(.925f, .85f) : new Vector2(.90f, .625f);
+                resultPanel.GetComponent<Image>().color = won ? new Color32(255, 244, 213, 0) : new Color32(253, 246, 231, 255);
+                Node<Image>(resultPanel, "HeadingBand").color = won ? new Color32(248, 215, 134, 255) : new Color32(244, 219, 203, 255);
+                var advisor = Node<Image>(content, "Advisor");
+                advisor.gameObject.SetActive(won);
+                advisor.sprite = m_mode.BattleSettings.advisorVictory;
+                var advisorLayout = advisor.GetComponent<LayoutElement>();
+                advisorLayout.minHeight = advisorLayout.preferredHeight = 360;
                 var stars = Node<TextMeshProUGUI>(content, "Stars");
                 stars.gameObject.SetActive(won);
                 if (won)
                 {
+                    resultPage.GetComponent<MenuMotion>().Emphasize(advisor.rectTransform);
                     var reveal = stars.GetComponent<StarReveal>();
                     if (!reveal)
                     {
@@ -144,36 +163,48 @@ namespace MainScene.BattlePart.UI
                     }
                     reveal.Init(model.Stars);
                 }
-                Node<TextMeshProUGUI>(content, "Milestone").gameObject.SetActive(won && !m_mode.IsDailyChallenge && m_mode.CurrentLevelIndex == 59);
+                var milestone = Node<TextMeshProUGUI>(content, "Milestone");
+                milestone.gameObject.SetActive(won && model.Level.id == "campaign-60" && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count);
+                milestone.text = "六章会试已成，继续下一章。";
                 var formation = Node<TextMeshProUGUI>(content, "ResultFormation");
                 formation.gameObject.SetActive(won);
                 formation.text = ShikakuNames.FormationIdea(model.Level.formation) + "\n" + ShikakuRules.FormationProgress(model.Level, model.Regions);
+                bool hasNext = won && !m_mode.IsDailyChallenge && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count;
                 Wire(content, "Next", () =>
                 {
                     ClearOverlay(ref m_resultOverlay);
                     m_mode.NextLevel();
-                }).gameObject.SetActive(won && !m_mode.IsDailyChallenge && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count);
-                Wire(content, "Retry", () =>
+                }).gameObject.SetActive(hasNext);
+                var retry = Wire(content, "Retry", () =>
                 {
                     ClearOverlay(ref m_resultOverlay);
                     m_mode.RestartLevel();
                 });
-                Wire(content, "HomeButton", ShowHome);
+                var home = Wire(content, "HomeButton", ShowHome);
+                SetResultAction(retry, !won, new Color32(143, 61, 43, 255));
+                SetResultAction(home, won && !hasNext, new Color32(32, 82, 62, 255));
+                retry.transform.SetAsLastSibling();
+                if (!won || hasNext)
+                {
+                    home.transform.SetAsLastSibling();
+                }
             }
             else if (!finished)
             {
                 ClearOverlay(ref m_resultOverlay);
             }
 
-            if (!finished && !m_picker && model.Status == E_ShikakuPlayStatus.Paused && m_pauseOverlay == null)
+            if (!finished && (!m_confirmOverlay || !m_resumeAfterConfirm)
+                && model.Status == E_ShikakuPlayStatus.Paused && m_pauseOverlay == null)
             {
-                var content = CreateMenu("Pause", null, model.Level.title, null, out m_pauseOverlay);
+                string detail = model.Level.title + "\n" + ShikakuRules.FormationProgress(model.Level, model.Regions);
+                var content = CreateMenu("Pause", null, detail, out m_pauseOverlay);
                 Wire(content, "Resume", () => m_mode.BattleManager.EnterGameplay());
                 Wire(content, "Retry", ConfirmRestart);
                 Wire(content, "SettingsButton", ShowSettings);
                 Wire(content, "HomeButton", ShowHome);
             }
-            else if (model.Status != E_ShikakuPlayStatus.Paused || m_picker)
+            else if (model.Status != E_ShikakuPlayStatus.Paused)
             {
                 ClearOverlay(ref m_pauseOverlay);
             }
@@ -182,11 +213,18 @@ namespace MainScene.BattlePart.UI
         private void ShowHelp()
         {
             ClearOverlay(ref m_helpOverlay);
-            var content = CreateMenu("Help", null, null, null, out m_helpOverlay);
+            var content = CreateMenu("Help", null, null, out m_helpOverlay);
             Wire(content, "Back", () => ClearOverlay(ref m_helpOverlay));
         }
 
-        private Transform CreateMenu(string name, string heading, string detail, Sprite portrait, out GameObject overlay)
+        private static void SetResultAction(Button button, bool primary, Color activeColor)
+        {
+            button.image.color = primary ? activeColor : new Color32(237, 224, 198, 255);
+            button.GetComponentInChildren<TextMeshProUGUI>(true).color = primary
+                ? new Color32(255, 248, 230, 255) : new Color32(27, 51, 42, 255);
+        }
+
+        private Transform CreateMenu(string name, string heading, string detail, out GameObject overlay)
         {
             var page = Node<RectTransform>(transform, name);
             overlay = page.gameObject;
@@ -199,17 +237,26 @@ namespace MainScene.BattlePart.UI
             {
                 Node<TextMeshProUGUI>(page, "Detail").text = detail;
             }
-            if (name == "Result")
-            {
-                Node<Image>(page, "Advisor").sprite = portrait;
-            }
-            if (name == "Home")
-            {
-                page.GetComponentInChildren<MenuMotion>(true).SetIdleTitle(title.rectTransform, m_titlePulse);
-            }
             m_safe.SetAsFirstSibling();
             page.SetAsLastSibling();
-            overlay.SetActive(true);
+            var panel = Node<RectTransform>(page, "Parchment");
+            if (name == "Home")
+            {
+                MenuMotion.Play(page, panel, 16, 1, title.transform, Node<RectTransform>(page, "Advisor"),
+                    Node<RectTransform>(page, "Start"), Node<RectTransform>(page, "Daily"));
+            }
+            else if (name == "Result")
+            {
+                MenuMotion.Play(page, panel, 28, .96f, title.transform, Node<RectTransform>(page, "Advisor"),
+                    Node<RectTransform>(page, "Next"), Node<RectTransform>(page, "Retry"));
+            }
+            else
+            {
+                MenuMotion.Play(page, panel, 22, .96f, title.transform, Node<RectTransform>(page, "Detail"));
+            }
+            var scroll = panel.GetComponent<ScrollRect>();
+            scroll.StopMovement();
+            scroll.verticalNormalizedPosition = 1;
             return page;
         }
 
@@ -217,7 +264,8 @@ namespace MainScene.BattlePart.UI
         {
             if (overlay)
             {
-                overlay.SetActive(false);
+                var closing = overlay;
+                closing.GetComponent<MenuMotion>().Exit(() => closing.SetActive(false));
             }
             overlay = null;
         }

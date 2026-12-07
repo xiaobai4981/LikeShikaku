@@ -97,7 +97,10 @@ namespace MainScene.BattlePart.Shikaku
 
             if (rect.Area != clue.area)
             {
-                return ShikakuRuleResult.Error(E_ShikakuRuleFailure.AreaMismatch, $"将令要求 {clue.area} 格，当前框选 {rect.Area} 格。", clue.cell);
+                string message = clue.hideArea
+                    ? "当前框选与 ? 将令的格数不符，请结合其他将令推算。"
+                    : $"将令要求 {clue.area} 格，当前框选 {rect.Area} 格。";
+                return ShikakuRuleResult.Error(E_ShikakuRuleFailure.AreaMismatch, message, clue.cell);
             }
 
             return ShikakuRuleResult.Ok();

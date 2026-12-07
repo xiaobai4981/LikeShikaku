@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Common.Level;
 using MainScene.BattlePart.Configs;
 using TMPro;
@@ -17,6 +16,7 @@ namespace LikeShikaku.Editor
     {
         private const string Source = "Assets/Res/Fonts/NewFont.ttf";
         private const string FontPath = "Assets/_LikeShikaku/Content/Campaign/StaticGameFont.asset";
+        private const string ScriptsFolder = "Assets/_LikeShikaku/Scripts";
         private const string PrefabFolder = "Assets/_LikeShikaku/Content/MainScene/BattlePart/Prefabs/";
         private const string SettingsPath = "Assets/_LikeShikaku/Content/MainScene/BattlePart/Config/BattleSettings.asset";
         private const string Request = "Temp/ShikakuFontBake.request";
@@ -61,7 +61,7 @@ namespace LikeShikaku.Editor
         private static void BakeAssets()
         {
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
-            string[] prefabs = { PrefabFolder + "BattleHUD.prefab", PrefabFolder + "LevelEntry.prefab", PrefabFolder + "UISideBar.prefab", PrefabFolder + "UILoading.prefab" };
+            string[] prefabs = { PrefabFolder + "BattleHUD.prefab", PrefabFolder + "UISideBar.prefab", PrefabFolder + "UILoading.prefab" };
             var database = AssetDatabase.LoadAssetAtPath<LevelDatabase>(ShikakuProjectSetup.DatabasePath);
             var characters = new System.Collections.Generic.SortedSet<char>(Enumerable.Range(32, 95).Select(x => (char)x));
             void Add(string value)
@@ -75,7 +75,9 @@ namespace LikeShikaku.Editor
                 }
             }
             Add("★☆›×·：，。！？；（）【】—");
-            foreach (string path in Directory.GetFiles("Assets/_LikeShikaku/Scripts/MainScene", "*.cs", SearchOption.AllDirectories))
+            var runtimeScripts = Directory.EnumerateFiles(ScriptsFolder, "*.cs")
+                .Concat(Directory.EnumerateFiles(ScriptsFolder + "/MainScene", "*.cs", SearchOption.AllDirectories));
+            foreach (string path in runtimeScripts)
             {
                 Add(File.ReadAllText(path));
             }
@@ -116,24 +118,33 @@ namespace LikeShikaku.Editor
                 if (property != null) { property.objectReferenceValue = null; }
             }
             serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            var atlas = font.atlasTextures[0];
+            var material = font.material;
+            atlas.name = "MiSans Static Atlas";
+            material.name = "MiSans Static Material";
             var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
             if (existing)
             {
-                var oldObjects = AssetDatabase.LoadAllAssetsAtPath(FontPath).Where(x => x != existing).ToArray();
+                var existingAtlas = existing.atlasTextures[0];
+                var existingMaterial = existing.material;
+                EditorUtility.CopySerialized(atlas, existingAtlas);
+                material.mainTexture = existingAtlas;
+                EditorUtility.CopySerialized(material, existingMaterial);
+                font.atlasTextures[0] = existingAtlas;
+                font.material = existingMaterial;
                 EditorUtility.CopySerialized(font, existing);
                 UnityEngine.Object.DestroyImmediate(font);
+                UnityEngine.Object.DestroyImmediate(material);
+                UnityEngine.Object.DestroyImmediate(atlas);
                 font = existing;
-                foreach (var old in oldObjects) { UnityEngine.Object.DestroyImmediate(old, true); }
+                EditorUtility.SetDirty(existingAtlas);
+                EditorUtility.SetDirty(existingMaterial);
             }
             else
             {
                 AssetDatabase.CreateAsset(font, FontPath);
-            }
-            font.material.name = "MiSans Static Material";
-            AssetDatabase.AddObjectToAsset(font.material, font);
-            foreach (var atlas in font.atlasTextures)
-            {
-                atlas.name = "MiSans Static Atlas";
+                AssetDatabase.AddObjectToAsset(material, font);
                 AssetDatabase.AddObjectToAsset(atlas, font);
             }
             EditorUtility.SetDirty(font);
@@ -143,6 +154,7 @@ namespace LikeShikaku.Editor
                 var root = PrefabUtility.LoadPrefabContents(path);
                 try
                 {
+                    bool changed = false;
                     foreach (var legacy in root.GetComponentsInChildren<Text>(true))
                     {
                         var node = legacy.gameObject;
@@ -164,13 +176,21 @@ namespace LikeShikaku.Editor
                         text.raycastTarget = raycast;
                         text.enableWordWrapping = wrap;
                         text.richText = richText;
+                        changed = true;
                     }
                     foreach (var text in root.GetComponentsInChildren<TextMeshProUGUI>(true))
                     {
-                        text.font = font;
-                        text.fontSharedMaterial = font.material;
+                        if (text.font != font || text.fontSharedMaterial != font.material)
+                        {
+                            text.font = font;
+                            text.fontSharedMaterial = font.material;
+                            changed = true;
+                        }
                     }
-                    PrefabUtility.SaveAsPrefabAsset(root, path);
+                    if (changed)
+                    {
+                        PrefabUtility.SaveAsPrefabAsset(root, path);
+                    }
                 }
                 finally
                 {
@@ -178,8 +198,11 @@ namespace LikeShikaku.Editor
                 }
             }
             var settings = AssetDatabase.LoadAssetAtPath<BattleSettings>(SettingsPath);
-            settings.boardFont = font;
-            EditorUtility.SetDirty(settings);
+            if (settings.boardFont != font)
+            {
+                settings.boardFont = font;
+                EditorUtility.SetDirty(settings);
+            }
             AssetDatabase.SaveAssets();
             if (AssetDatabase.GetDependencies(prefabs.Append(SettingsPath).ToArray(), true).Contains(Source))
             {

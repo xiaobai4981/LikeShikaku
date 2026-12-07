@@ -114,11 +114,10 @@ namespace LikeShikaku.Editor
                     SessionState.SetBool("Shikaku.GameplayCaptured", false);
                     SessionState.SetBool("Shikaku.LoadingCaptured", false);
                     SessionState.SetBool("Shikaku.GameplaySettled", false);
-                    SessionState.SetBool("Shikaku.ReleasePickerCaptured", false);
-                    SessionState.SetBool("Shikaku.ReleasePickerOpened", false);
+                    SessionState.SetBool("Shikaku.ReleaseSettingsClosed", false);
                     SessionState.SetFloat("Shikaku.ValidationStart", (float)EditorApplication.timeSinceStartup);
                     SessionState.SetInt("Shikaku.ReleasePhase", 0);
-                    SessionState.SetInt("Shikaku.ReleasePickerNavigation", 0);
+                    SessionState.SetInt("Shikaku.ReleaseCapturedPhase", -1);
                     SessionState.SetString("Shikaku.FormalSaveBefore", PlayerPrefs.GetString("Shikaku.KingdomFormation.Save.v1", ""));
                     SessionState.SetString("Shikaku.DailySaveBefore", PlayerPrefs.GetString("Shikaku.KingdomFormation.Daily.v1", ""));
                     SessionState.SetBool(ActiveKey, true);
@@ -149,8 +148,13 @@ namespace LikeShikaku.Editor
                 {
                     if (!SessionState.GetBool("Shikaku.LoadingCaptured", false))
                     {
-                        ScreenCapture.CaptureScreenshot("Temp/Shikaku-Loading.png");
-                        SessionState.SetBool("Shikaku.LoadingCaptured", true);
+                        var loading = Core.UI.UIManager.Instance.GetComponentsInChildren<UnityEngine.UI.Image>()
+                            .FirstOrDefault(image => image.name == "Fill" && image.transform.parent?.parent?.name == "UILoading");
+                        if (loading && loading.fillAmount > .35f)
+                        {
+                            ScreenCapture.CaptureScreenshot("Temp/Shikaku-Loading.png");
+                            SessionState.SetBool("Shikaku.LoadingCaptured", true);
+                        }
                     }
                     return;
                 }
@@ -222,6 +226,26 @@ namespace LikeShikaku.Editor
                     return;
                 }
 
+                if (index == 60 && mode.CurrentLevelIndex == 59)
+                {
+                    if (EditorApplication.timeSinceStartup - SessionState.GetFloat("Shikaku.CaptureTime", 0) < 1.25f)
+                    {
+                        return;
+                    }
+                    var next = mode.HUD.transform.Find("Result").GetComponentsInChildren<UnityEngine.UI.Button>()
+                        .FirstOrDefault(button => button.name == "Next" && button.IsInteractable());
+                    if (!next)
+                    {
+                        throw new Exception("第 60 关结算缺少下一关按钮。");
+                    }
+                    next.onClick.Invoke();
+                    if (mode.BattleManager.ShikakuModel.Level.id != "campaign-61")
+                    {
+                        throw new Exception("第 60 关结算未进入第 61 关。");
+                    }
+                    return;
+                }
+
                 if (mode.CurrentLevelIndex != index)
                 {
                     mode.StartLevel(index);
@@ -238,9 +262,17 @@ namespace LikeShikaku.Editor
                 var first = solution[0];
                 if (index == 14 && !SessionState.GetBool("Shikaku.GameplayCaptured", false))
                 {
+                    var backdrop = mode.ShikakuController.GameCamera.transform.Find("BattleBackdrop");
+                    if (!backdrop || !backdrop.GetComponent<SpriteRenderer>().sprite || backdrop.GetComponent<Collider2D>())
+                    {
+                        throw new Exception("战斗背景缺失或存在棋盘碰撞。");
+                    }
                     model.Submit(first);
                     mode.BattleManager.Tick();
-                    ScreenCapture.CaptureScreenshot("Temp/Shikaku-Gameplay.png");
+                    var sky = ReadSkyMotion(mode);
+                    SessionState.SetFloat("Shikaku.SkyMotionX", sky.x);
+                    SessionState.SetFloat("Shikaku.SkyMotionY", sky.y);
+                    ScreenCapture.CaptureScreenshot("Temp/Shikaku-GameplaySkyStart.png");
                     SessionState.SetBool("Shikaku.GameplayCaptured", true);
                     SessionState.SetFloat("Shikaku.CaptureTime", (float)EditorApplication.timeSinceStartup);
                     return;
@@ -255,6 +287,13 @@ namespace LikeShikaku.Editor
 
                     if (!SessionState.GetBool("Shikaku.GameplaySettled", false))
                     {
+                        var sky = ReadSkyMotion(mode);
+                        if (GamePreferences.ReducedMotion ? sky != Vector4.zero
+                            : sky.z <= 0 || (sky.x == SessionState.GetFloat("Shikaku.SkyMotionX", 0)
+                                && sky.y == SessionState.GetFloat("Shikaku.SkyMotionY", 0)))
+                        {
+                            throw new Exception("战斗云雾未按减少动画设置更新。");
+                        }
                         ScreenCapture.CaptureScreenshot("Temp/Shikaku-Gameplay.png");
                         SessionState.SetBool("Shikaku.GameplaySettled", true);
                         SessionState.SetFloat("Shikaku.CaptureTime", (float)EditorApplication.timeSinceStartup);
@@ -325,7 +364,11 @@ namespace LikeShikaku.Editor
                 }
 
                 SessionState.SetInt("Shikaku.ValidationLevel", index + 1);
-                if (index + 1 < mode.Campaign.Count)
+                if (index == 59)
+                {
+                    SessionState.SetFloat("Shikaku.CaptureTime", (float)EditorApplication.timeSinceStartup);
+                }
+                else if (index + 1 < mode.Campaign.Count)
                 {
                     mode.NextLevel();
                 }
@@ -334,6 +377,22 @@ namespace LikeShikaku.Editor
             {
                 Finish(false, exception.ToString());
             }
+        }
+
+        private static Vector4 ReadSkyMotion(MainSceneGameMode mode)
+        {
+            var renderer = mode.ShikakuController.GameCamera.transform.Find("BattleBackdrop").GetComponent<SpriteRenderer>();
+            if (!renderer.sharedMaterial.HasProperty("_SkyMotion"))
+            {
+                throw new Exception("战斗背景动效材质未加载。");
+            }
+            var properties = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(properties);
+            if (properties.GetTexture("_MainTex") != renderer.sprite.texture)
+            {
+                throw new Exception("战斗动效材质没有绑定背景贴图。");
+            }
+            return properties.GetVector("_SkyMotion");
         }
 
         private static void CheckEditorTools()
@@ -348,18 +407,19 @@ namespace LikeShikaku.Editor
             {
                 window.SetLevel(config);
                 typeof(ShikakuLevelEditor).GetField("m_number", flags).SetValue(window, 6);
+                typeof(ShikakuLevelEditor).GetField("m_hideArea", flags).SetValue(window, true);
                 var brushType = typeof(ShikakuLevelEditor).GetNestedType("Brush", BindingFlags.NonPublic);
                 var paint = typeof(ShikakuLevelEditor).GetMethod("Paint", flags);
                 void Paint(string brush) => paint.Invoke(window, new object[] { new GridCell(0, 0), Enum.Parse(brushType, brush) });
                 Paint("将令");
-                if (!Array.Exists(config.cellDatas, x => x.position == Vector2Int.zero && x.number == 6))
+                if (!Array.Exists(config.cellDatas, x => x.position == Vector2Int.zero && x.number == 6 && x.hideArea))
                 {
                     throw new Exception("关卡画板将令写入失败。");
                 }
 
                 Undo.FlushUndoRecordObjects();
                 Undo.PerformUndo();
-                if (!Array.Exists(config.cellDatas, x => x.position == Vector2Int.zero && x.number == 4))
+                if (!Array.Exists(config.cellDatas, x => x.position == Vector2Int.zero && x.number == 4 && !x.hideArea))
                 {
                     throw new Exception("关卡画板撤销失败。");
                 }

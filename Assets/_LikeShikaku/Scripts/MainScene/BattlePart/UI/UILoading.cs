@@ -23,6 +23,8 @@ namespace MainScene.BattlePart.UI
         private TextMeshProUGUI m_percentage;
         private TextMeshProUGUI m_stage;
         private Tween m_tween;
+        private MenuMotion m_motion;
+        private UniTaskCompletionSource m_closing;
         private float m_target;
 
         protected override void OnSetup()
@@ -35,6 +37,8 @@ namespace MainScene.BattlePart.UI
 
         public override void OnOpen(object data)
         {
+            var root = GetRoot();
+            m_motion = MenuMotion.Play(root, null, 0, 1, root.Find("Title"), root.Find("Advisor"), root.Find("Progress"));
             m_target = 0;
             SetProgress(0);
             m_stage.text = "正在准备军阵";
@@ -46,11 +50,17 @@ namespace MainScene.BattlePart.UI
             {
                 return;
             }
-            s_instance.m_target = Mathf.Max(s_instance.m_target, Mathf.Clamp01(progress));
-            s_instance.m_stage.text = stage;
-            s_instance.m_tween?.Kill();
-            s_instance.m_tween = DOTween.To(() => s_instance.m_progress.fillAmount,
-                s_instance.SetProgress, s_instance.m_target, .25f).SetUpdate(true);
+            var loading = s_instance;
+            loading.m_target = Mathf.Max(loading.m_target, Mathf.Clamp01(progress));
+            loading.m_stage.text = stage;
+            loading.m_tween?.Kill();
+            if (GamePreferences.ReducedMotion)
+            {
+                loading.SetProgress(loading.m_target);
+                return;
+            }
+            loading.m_tween = DOTween.To(() => loading.m_progress.fillAmount,
+                loading.SetProgress, loading.m_target, .22f).SetEase(Ease.OutCubic).SetUpdate(true);
         }
 
         private void SetProgress(float value)
@@ -65,15 +75,29 @@ namespace MainScene.BattlePart.UI
             {
                 return;
             }
+            var loading = s_instance;
             Report(1, "军阵就绪");
-            await UniTask.Delay(300, ignoreTimeScale: true, cancellationToken: ct);
-            ID.CloseAllInstances();
+            if (!GamePreferences.ReducedMotion)
+            {
+                await UniTask.Delay(230, ignoreTimeScale: true, cancellationToken: ct);
+            }
+            if (!ID.IsOpen())
+            {
+                return;
+            }
+
+            var closing = new UniTaskCompletionSource();
+            loading.m_closing = closing;
+            loading.m_motion.Exit(loading.Close);
+            await closing.Task.AttachExternalCancellation(ct);
         }
 
         protected override void OnClose()
         {
             m_tween?.Kill();
             m_tween = null;
+            m_closing?.TrySetResult();
+            m_closing = null;
         }
 
         protected override void OnCleanup()

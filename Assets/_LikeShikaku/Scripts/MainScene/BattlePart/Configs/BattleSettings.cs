@@ -14,6 +14,7 @@ namespace MainScene.BattlePart.Configs
         [TableList]
         public List<Block> blocks = new List<Block>();
         public Sprite groundSprite;
+        public Sprite formationCardSprite;
         public Sprite infantrySprite;
         public Sprite spearmanSprite;
         public Sprite archerSprite;
@@ -30,6 +31,8 @@ namespace MainScene.BattlePart.Configs
         [Tooltip("包含所需汉字的 TMP 字体，建议正式构建前显式指定")]
         public TMPro.TMP_FontAsset boardFont;
         public Sprite backgroundSprite;
+        public Sprite battleBackdropSprite;
+        public Material battleBackdropMaterial;
         public Sprite advisorPortrait;
         public Sprite advisorVictory;
         public bool AutoFitCamera = true;

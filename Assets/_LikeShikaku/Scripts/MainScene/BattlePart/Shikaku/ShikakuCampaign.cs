@@ -4,6 +4,8 @@ namespace MainScene.BattlePart.Shikaku
 {
     public static partial class ShikakuCampaign
     {
+        public const int CampaignLevelCount = 120;
+
         public static ShikakuLevelData CreateEditorTemplate()
         {
             return Create(5);
@@ -54,9 +56,14 @@ namespace MainScene.BattlePart.Shikaku
         public static List<ShikakuLevelData> CreateDefault()
         {
             var levels = new List<ShikakuLevelData>();
-            for (int number = 1; number <= 60; number++)
+            for (int number = 1; number <= CampaignLevelCount; number++)
             {
-                levels.Add(number <= 20 ? Create(number) : CreateAdvanced(number));
+                var level = number <= 20 ? Create(number) : number <= 60 ? CreateAdvanced(number) : CreateExpansion(number);
+                if (number is 11 or 26 or 43 or 56)
+                {
+                    level.clues[number % level.clues.Count].hideArea = true;
+                }
+                levels.Add(level);
             }
 
             return levels;

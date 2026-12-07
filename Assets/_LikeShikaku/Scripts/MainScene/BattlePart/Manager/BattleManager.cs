@@ -80,7 +80,9 @@ namespace MainScene.BattlePart.Manager
                 m_notifiedVersion = -1;
                 m_hintRevision = -1;
                 m_hintStage = 0;
-                nextModel.SetNotice(restored ? "已恢复上次布阵。" : data.briefing ?? "依将令列阵。");
+                string notice = restored ? "已恢复上次布阵。" : data.briefing ?? "依将令列阵。";
+                string hiddenTip = ShikakuNames.HiddenAreaTip(data);
+                nextModel.SetNotice(hiddenTip == null ? notice : notice + "\n" + hiddenTip);
                 NotifyIfChanged();
                 SyncPresentation();
                 return UniTask.CompletedTask;
@@ -186,11 +188,16 @@ namespace MainScene.BattlePart.Manager
             var clue = model.Level.clues.Find(x => rect.Contains(x.cell));
             if (m_hintStage == 1)
             {
-                model.SetHint(null, model.Level.requireArcherSupport ? "孔明：" + ShikakuNames.FormationIdea(model.Level.formation) + " 先考虑哪支步阵或枪阵能与弓阵共边，再比较数字的长宽组合。" : "孔明：从棋盘外沿的将令入手，列出数字的长宽组合。");
+                string hiddenTip = clue.hideArea ? ShikakuNames.HiddenAreaTip(model.Level) : null;
+                string formationTip = model.Level.requireArcherSupport
+                    ? ShikakuNames.FormationIdea(model.Level.formation) + " 先考虑哪支步阵或枪阵能与弓阵共边，再比较数字的长宽组合。"
+                    : "从棋盘外沿的将令入手，列出数字的长宽组合。";
+                model.SetHint(null, "孔明：" + (hiddenTip ?? formationTip));
             }
             else if (m_hintStage == 2)
             {
-                model.SetHint(null, $"留意第 {clue.cell.row + 1} 行、第 {clue.cell.col + 1} 列的{ShikakuNames.Unit(clue.unit)}兵将令（{clue.area} 格）。");
+                string order = clue.hideArea ? "? 将令" : $"将令（{clue.area} 格）";
+                model.SetHint(null, $"留意第 {clue.cell.row + 1} 行、第 {clue.cell.col + 1} 列的{ShikakuNames.Unit(clue.unit)}兵{order}。");
             }
             else
             {

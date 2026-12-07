@@ -18,6 +18,7 @@ namespace MainScene.BattlePart.Shikaku
         public ShikakuRuleResult LastRuleResult { get; private set; }
         public float ErrorDuration { get; set; } = .6f;
         public ShikakuRect? HintRectangle { get; private set; }
+        public ShikakuRect? ErrorRectangle => m_errorRemainTime > 0 ? m_errorRect : null;
 
         private ShikakuRect? m_errorRect;
         private float m_errorRemainTime;

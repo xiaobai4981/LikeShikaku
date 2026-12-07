@@ -2,6 +2,7 @@ using TMPro;
 using System;
 using System.Linq;
 using MainScene;
+using MainScene.BattlePart.Input;
 using MainScene.BattlePart.Shikaku;
 using MainScene.BattlePart.UI;
 using UnityEditor;
@@ -29,9 +30,22 @@ namespace LikeShikaku.Editor
                 SessionState.SetFloat("Shikaku.ReleaseTime", (float)EditorApplication.timeSinceStartup);
             }
 
-            void Click(string caption)
+            bool Capture(string name)
             {
-                var button = hud.GetComponentsInChildren<Button>().FirstOrDefault(x => x.gameObject.activeInHierarchy && x.GetComponentInChildren<TextMeshProUGUI>()?.text == caption);
+                if (SessionState.GetInt("Shikaku.ReleaseCapturedPhase", -1) == phase)
+                {
+                    return true;
+                }
+                ScreenCapture.CaptureScreenshot("Temp/Shikaku-" + name + ".png");
+                SessionState.SetInt("Shikaku.ReleaseCapturedPhase", phase);
+                SessionState.SetFloat("Shikaku.ReleaseTime", (float)EditorApplication.timeSinceStartup);
+                return false;
+            }
+
+            void Click(string caption, Transform scope = null)
+            {
+                var button = (scope ? scope : hud.transform).GetComponentsInChildren<Button>()
+                    .FirstOrDefault(x => x.gameObject.activeInHierarchy && x.GetComponentInChildren<TextMeshProUGUI>()?.text == caption);
                 if (!button || !button.interactable)
                 {
                     throw new Exception("菜单按钮不可用：" + caption);
@@ -80,6 +94,11 @@ namespace LikeShikaku.Editor
                 }
 
                 hud.ShowHome();
+                var advisor = hud.transform.Find("Home").GetComponentsInChildren<RectTransform>()
+                    .Single(node => node.name == "Advisor");
+                SessionState.SetFloat("Shikaku.HomeAdvisorY", advisor.anchoredPosition.y);
+                var backdrop = (RectTransform)hud.transform.Find("Home/Background");
+                SessionState.SetFloat("Shikaku.HomeBackdropX", backdrop.anchoredPosition.x);
                 Next();
                 return false;
             }
@@ -91,34 +110,27 @@ namespace LikeShikaku.Editor
                     return false;
                 }
 
-                if (!SessionState.GetBool("Shikaku.ReleasePickerOpened", false))
+                var home = hud.transform.Find("Home");
+                var advisor = home.GetComponentsInChildren<RectTransform>().Single(node => node.name == "Advisor");
+                float offset = Mathf.Abs(advisor.anchoredPosition.y - SessionState.GetFloat("Shikaku.HomeAdvisorY", 0));
+                if (GamePreferences.ReducedMotion ? offset > .1f : offset < .5f)
                 {
-                    Click("选择关卡");
-                    SessionState.SetBool("Shikaku.ReleasePickerOpened", true);
-                    SessionState.SetFloat("Shikaku.ReleaseTime", (float)EditorApplication.timeSinceStartup);
-                    return false;
+                    throw new Exception("首页立绘未按减少动画设置表现。");
+                }
+                var backdrop = (RectTransform)home.Find("Background");
+                float shift = Mathf.Abs(backdrop.anchoredPosition.x - SessionState.GetFloat("Shikaku.HomeBackdropX", 0));
+                if (GamePreferences.ReducedMotion ? shift > .1f : shift < .4f)
+                {
+                    throw new Exception("首页背景未按减少动画设置表现。");
+                }
+                if (home.GetComponentsInChildren<Button>(true).Any(button => button.name == "Select")
+                    || hud.transform.Find("SafeArea/LevelPicker")
+                    || !home.GetComponentsInChildren<TextMeshProUGUI>().Any(label => label.name == "Subtitle" && label.text == $"第 {mode.Campaign.Count} 关"))
+                {
+                    throw new Exception("首页顺序闯关入口配置不正确。");
                 }
 
-                if (!SessionState.GetBool("Shikaku.ReleasePickerCaptured", false))
-                {
-                    ScreenCapture.CaptureScreenshot("Temp/Shikaku-Chapters.png");
-                    SessionState.SetBool("Shikaku.ReleasePickerCaptured", true);
-                    SessionState.SetFloat("Shikaku.ReleaseTime", (float)EditorApplication.timeSinceStartup);
-                    return false;
-                }
-
-                int navigation = SessionState.GetInt("Shikaku.ReleasePickerNavigation", 0);
-                if (navigation < 2)
-                {
-                    Click(navigation == 0 ? "上一章" : "下一章");
-                    SessionState.SetInt("Shikaku.ReleasePickerNavigation", navigation + 1);
-                    SessionState.SetFloat("Shikaku.ReleaseTime", (float)EditorApplication.timeSinceStartup);
-                    return false;
-                }
-
-                Click("返回布阵");
-                hud.ShowHome();
-                hud.ShowSettings();
+                Click("设置", home);
                 Next();
                 return false;
             }
@@ -167,7 +179,16 @@ namespace LikeShikaku.Editor
                     return false;
                 }
 
-                Click("返回");
+                if (!SessionState.GetBool("Shikaku.ReleaseSettingsClosed", false))
+                {
+                    Click("返回");
+                    SessionState.SetBool("Shikaku.ReleaseSettingsClosed", true);
+                    return false;
+                }
+                if (hud.transform.Find("Settings").gameObject.activeSelf)
+                {
+                    return false;
+                }
                 SessionState.SetString("Shikaku.CampaignBeforeDaily", JsonUtility.ToJson(mode.BattleManager.CampaignProgress.Data));
                 Click("每日推演");
                 Next();
@@ -176,7 +197,7 @@ namespace LikeShikaku.Editor
 
             if (phase == 6)
             {
-                if (Wait(.5f))
+                if (Wait(.5f) || !Capture("QuestionOrders"))
                 {
                     return false;
                 }
@@ -188,8 +209,7 @@ namespace LikeShikaku.Editor
 
                 var model = mode.BattleManager.ShikakuModel;
                 var solved = ShikakuSolver.Solve(model.Level, null, 1).solutions[0];
-                model.Submit(solved[0]);
-                mode.BattleManager.Tick();
+                CheckDailyHiddenOrder(mode, model, solved);
                 if (JsonUtility.ToJson(mode.BattleManager.CampaignProgress.Data) != SessionState.GetString("Shikaku.CampaignBeforeDaily", ""))
                 {
                     throw new Exception("每日挑战覆盖闯关进度。");
@@ -343,9 +363,164 @@ namespace LikeShikaku.Editor
             {
                 if (Wait(.35f)) { return false; }
                 if (UISideBar.ID.IsOpen()) { throw new Exception("侧边栏未关闭。"); }
+                Click("布阵须知");
                 Next();
+                return false;
             }
-            return phase >= 13;
+            if (phase == 14)
+            {
+                if (Wait(.4f) || !Capture("Help")) { return false; }
+                Click("返回", hud.transform.Find("Help"));
+                Next();
+                return false;
+            }
+            if (phase == 15)
+            {
+                if (Wait(.3f)) { return false; }
+                hud.StartPlaying();
+                mode.StartLevel(mode.Campaign.TakeWhile(level => level.maximumErrors <= 0).Count());
+                Next();
+                return false;
+            }
+            if (phase == 16)
+            {
+                if (Wait(.4f)) { return false; }
+                Click("暂停", hud.transform.Find("SafeArea"));
+                Next();
+                return false;
+            }
+            if (phase == 17)
+            {
+                if (Wait(.4f) || !Capture("Pause")) { return false; }
+                Click("重新布阵", hud.transform.Find("Pause"));
+                Next();
+                return false;
+            }
+            if (phase == 18)
+            {
+                if (Wait(.4f) || !Capture("Confirm")) { return false; }
+                Click("继续当前布阵", hud.transform.Find("Confirm"));
+                Next();
+                return false;
+            }
+            if (phase == 19)
+            {
+                if (Wait(.3f)) { return false; }
+                Click("继续布阵", hud.transform.Find("Pause"));
+                var model = mode.BattleManager.ShikakuModel;
+                mode.BattleManager.SkipTutorial();
+                var empty = Enumerable.Range(0, model.RowCount * model.ColCount)
+                    .Select(index => new GridCell(index / model.ColCount, index % model.ColCount))
+                    .First(cell => model.Level.ClueAt(cell) == null);
+                for (int attempt = 0; attempt < model.Level.maximumErrors; attempt++)
+                {
+                    model.Submit(ShikakuRect.Between(empty, empty));
+                }
+                mode.BattleManager.Tick();
+                if (model.Status != E_ShikakuPlayStatus.Lost)
+                {
+                    throw new Exception("继续布阵后未进入失败结算。");
+                }
+                Next();
+                return false;
+            }
+            if (phase == 20)
+            {
+                if (Wait(.9f) || !Capture("Defeat")) { return false; }
+                Click("重新布阵", hud.transform.Find("Result"));
+                Next();
+                return false;
+            }
+            if (phase == 21)
+            {
+                var model = mode.BattleManager.ShikakuModel;
+                if (model.Status != E_ShikakuPlayStatus.Playing || model.Errors != 0)
+                {
+                    throw new Exception("从失败结算重开后未正确恢复对局。");
+                }
+            }
+            return phase >= 21;
+        }
+
+        private static void CheckDailyHiddenOrder(MainSceneGameMode mode, ShikakuModel model, List<ShikakuRect> solution)
+        {
+            var order = model.Level.clues.Single(clue => clue.hideArea);
+            var controller = mode.ShikakuController;
+            var cells = controller.MapRoot.GetComponentsInChildren<ShikakuCell>();
+            ShikakuCell CellAt(int row, int col) => cells.Single(cell => cell.Row == row && cell.Col == col);
+            var cell = CellAt(order.cell.row, order.cell.col);
+            var label = cell.transform.Find("Order").GetComponent<TMP_Text>();
+            var rect = solution.Single(region => region.Contains(order.cell));
+            bool HasQuestionMark() => label.text.EndsWith(" ?", StringComparison.Ordinal);
+            var cards = controller.MapRoot.Find("FormationCards");
+            var preview = cards.Find("FormationPreview").gameObject;
+            model.BeginSelection(new Vector2Int(rect.top, rect.left));
+            model.UpdateSelection(new Vector2Int(rect.bottom, rect.right));
+            mode.BattleManager.Tick();
+            var face = preview.transform.Find("Face").GetComponent<SpriteRenderer>();
+            if (!preview.activeSelf || !face.sprite || face.size.x < (rect.Width - .2f) * mode.BattleSettings.BlockSpacing)
+            {
+                throw new Exception("框选未显示完整预览卡片。");
+            }
+            model.FinishSelection();
+
+            if (!HasQuestionMark() || !model.Submit(rect).IsValid)
+            {
+                throw new Exception("问号将令未隐藏格数或无法部署。");
+            }
+            mode.BattleManager.Tick();
+            var ground = cell.transform.Find("Ground").GetComponent<SpriteRenderer>();
+            var placedCard = cards.Find("FormationCard");
+            if (!label.text.EndsWith(" " + order.area, StringComparison.Ordinal) || preview.activeSelf
+                || ground.enabled || !placedCard.gameObject.activeSelf)
+            {
+                throw new Exception("问号将令部署后未显示格数或完整军阵卡片。");
+            }
+            var restingColor = Color.Lerp(mode.BattleSettings.UnitColor(order.unit), new Color(1, .98f, .91f), .23f);
+            var cardFace = placedCard.Find("Face").GetComponent<SpriteRenderer>();
+            bool lit = cardFace.color.r > restingColor.r + .001f;
+            if (lit == GamePreferences.ReducedMotion)
+            {
+                throw new Exception("落阵高亮未按减少动画设置表现。");
+            }
+
+            if (rect.Area > 1)
+            {
+                var first = CellAt(rect.top, rect.left);
+                var next = rect.Width > 1 ? CellAt(rect.top, rect.left + 1) : CellAt(rect.top + 1, rect.left);
+                Vector3 seam = Vector3.Lerp(first.transform.position, next.transform.position, .49f);
+                var resolver = new ShikakuInputTransform(controller.GameCamera, controller.MapRoot, controller.CellLayer);
+                var input = resolver.Resolve(new BattleInputFrame { PressDown = true, ScreenPosition = controller.GameCamera.WorldToScreenPoint(seam) });
+                if (!input.HasCell || !rect.Contains(new GridCell(input.CellPosition.x, input.CellPosition.y)))
+                {
+                    throw new Exception("军阵内部原格缝无法点击。");
+                }
+            }
+
+            mode.BattleManager.Undo();
+            if (!HasQuestionMark() || !ground.enabled || cards.Find("FormationCard").gameObject.activeSelf)
+            {
+                throw new Exception("撤销部署后未恢复问号和棋盘底格。");
+            }
+
+            foreach (var other in solution.Where(region => !region.Equals(rect)))
+            {
+                model.Submit(other);
+            }
+            mode.BattleManager.Tick();
+            for (int step = 1; step <= 2; step++)
+            {
+                mode.BattleManager.Hint();
+                if (!HasQuestionMark() || !model.LastMessage.Contains("?") || model.LastMessage.Contains(order.area + " 格") || model.HintRectangle.HasValue)
+                {
+                    throw new Exception($"问号将令的第 {step} 级提示泄露了答案。");
+                }
+            }
+            mode.BattleManager.Hint();
+            if (!HasQuestionMark() || !model.HintRectangle.Equals(rect))
+            {
+                throw new Exception("问号将令无法使用第三级矩形提示。");
+            }
         }
     }
 }

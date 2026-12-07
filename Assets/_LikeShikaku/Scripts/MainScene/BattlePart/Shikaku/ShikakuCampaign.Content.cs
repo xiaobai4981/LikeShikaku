@@ -5,23 +5,36 @@ namespace MainScene.BattlePart.Shikaku
 {
     public static partial class ShikakuCampaign
     {
+        private static readonly string[] s_chapters =
+        {
+            "初入校场", "八阵入门", "变阵演武", "山河推演", "诸军相援", "军师会试",
+            "山河再演", "中军变阵", "两翼合围", "纵深连营", "八阵相援", "军师再试"
+        };
+
         public static string Chapter(int index)
         {
-            string[] names =
-            {
-                "初入校场",
-                "八阵入门",
-                "变阵演武",
-                "山河推演",
-                "诸军相援",
-                "军师会试"
-            };
-            if (index >= 60)
-            {
-                return "自编阵图";
-            }
+            return index >= CampaignLevelCount ? "自编阵图" : s_chapters[Math.Max(0, index / 10)];
+        }
 
-            return names[Math.Min(names.Length - 1, Math.Max(0, index / 10))];
+        private static ShikakuLevelData CreateExpansion(int number)
+        {
+            int chapter = (number - 61) / 10;
+            int size = 8 + (chapter + 1) / 2;
+            int columns = size + (number % 3 == 0 ? 1 : 0);
+            int orders = 14 + chapter * 2 + number % 3;
+            bool support = chapter >= 3 || number % 10 != 1;
+            var level = CreatePuzzle(271531 + number * 10391, size, columns, orders, support);
+            level.id = "campaign-" + number.ToString("D2");
+            level.title = $"第 {number} 关 · {Chapter(number - 1)}";
+            level.maximumErrors = number >= 111 ? 3 : number >= 91 ? 4 : 0;
+            level.briefing = support
+                ? ShikakuNames.FormationIdea(level.formation) + " 弓阵须与步阵或枪阵共边。"
+                : "从边角将令出发，先确定长宽选择较少的军阵。";
+            if (number % 10 is 3 or 8)
+            {
+                level.clues[number % level.clues.Count].hideArea = true;
+            }
+            return level;
         }
 
         private static ShikakuLevelData CreateAdvanced(int number)
@@ -48,6 +61,7 @@ namespace MainScene.BattlePart.Shikaku
             level.id = "daily-" + date.ToString("yyyyMMdd");
             level.title = "每日推演 · " + date.ToString("MM月dd日");
             level.briefing = "今日一局：一阵一令，弓阵需有护卫。自由推演，不限容错；进度与闯关分开保存。";
+            level.clues[seed % level.clues.Count].hideArea = true;
             return level;
         }
 

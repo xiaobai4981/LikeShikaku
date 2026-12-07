@@ -1,7 +1,6 @@
 using System;
 using System.Globalization;
 using Core.UI;
-using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -22,7 +21,7 @@ namespace MainScene.BattlePart.UI
         private Button m_reward;
         private TextMeshProUGUI m_caption;
         private TextMeshProUGUI m_detail;
-        private Tween m_tween;
+        private MenuMotion m_motion;
         private bool m_pending;
 
         public static void Show()
@@ -43,12 +42,22 @@ namespace MainScene.BattlePart.UI
             m_detail = content.Find("Detail").GetComponent<TextMeshProUGUI>();
             SetButtonClickHandler(m_reward, OnReward);
             SetButtonClickHandler(content, "Back", Hide);
+            foreach (var button in content.GetComponentsInChildren<Button>(true))
+            {
+                if (!button.GetComponent<ButtonMotion>())
+                {
+                    button.gameObject.AddComponent<ButtonMotion>();
+                }
+            }
         }
 
         public override void OnOpen(object data)
         {
             MainGameInstance.Instance.SidebarChanged += Refresh;
             Refresh();
+            var content = m_panel.Find("Viewport/Content");
+            m_motion = MenuMotion.Play(GetRoot(), m_panel, 22, .97f, content.Find("HeadingBand"),
+                content.Find("Guide"), m_reward.transform);
         }
 
         private bool ClaimedToday()
@@ -102,19 +111,11 @@ namespace MainScene.BattlePart.UI
 
         private void Hide()
         {
-            m_tween?.Kill();
-            if (GamePreferences.ReducedMotion)
-            {
-                Close();
-                return;
-            }
-            m_tween = m_panel.DOScale(.92f, .16f).SetUpdate(true).OnComplete(Close);
+            m_motion.Exit(Close);
         }
 
         protected override void OnClose()
         {
-            m_tween?.Kill();
-            m_tween = null;
             if (MainGameInstance.Instance)
             {
                 MainGameInstance.Instance.SidebarChanged -= Refresh;

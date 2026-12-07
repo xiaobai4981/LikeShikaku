@@ -61,7 +61,9 @@ namespace LikeShikaku.Editor
             }
 
             var existingIds = new HashSet<string>(database.Levels.Where(x => x != null).Select(x => x.levelId));
-            foreach (var data in existingIds.IsSupersetOf(Enumerable.Range(21, 40).Select(x => "campaign-" + x.ToString("D2"))) ? new List<ShikakuLevelData>() : ShikakuCampaign.CreateDefault().Where(x => x.id.StartsWith("campaign-")))
+            var expectedIds = Enumerable.Range(1, ShikakuCampaign.CampaignLevelCount)
+                .Select(number => (number <= 20 ? "training-" : "campaign-") + number.ToString("D2"));
+            foreach (var data in existingIds.IsSupersetOf(expectedIds) ? new List<ShikakuLevelData>() : ShikakuCampaign.CreateDefault())
             {
                 if (existingIds.Contains(data.id))
                 {

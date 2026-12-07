@@ -42,6 +42,7 @@ MonoBehaviour:
     cellType: 0
     number: 2
     armyType: 3
+    hideArea: 1
   - position: {x: 2, y: 0}
     cellType: 0
     number: 4

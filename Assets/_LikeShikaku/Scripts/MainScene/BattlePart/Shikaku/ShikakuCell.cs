@@ -1,6 +1,5 @@
 using MainScene.BattlePart.Configs;
 using TMPro;
-using MainScene.BattlePart.UI;
 using UnityEngine;
 
 namespace MainScene.BattlePart.Shikaku
@@ -10,40 +9,22 @@ namespace MainScene.BattlePart.Shikaku
     {
         public int Row { get; private set; }
         public int Col { get; private set; }
-        public E_ShikakuCellStatus NowStatus { get; private set; }
-
         private SpriteRenderer m_original;
         private SpriteRenderer m_tile;
-        private SpriteRenderer m_soldier;
         private SpriteRenderer m_flag;
         private TMP_Text m_orderText;
         private TMP_Text m_targetText;
+        private ArmyOrder m_order;
+        private string m_orderPrefix;
         private Color m_normal;
-        private Color m_preview;
-        private Color m_defaultPreview;
-        private Color m_success;
-        private Color m_error;
-        private Vector2 m_size;
-        private BattleSettings m_settings;
-        private Color m_deployedColor;
         private int m_lastRevision = -1;
-        private bool m_deployed;
-        private float m_deployTime;
-        private Vector3 m_soldierScale;
-        private float m_errorStarted;
-        public void Init(int row, int col, Color normalColor, Color previewColor, Color successColor, Color errorColor)
+
+        public void Init(int row, int col, Color normalColor)
         {
             Row = row;
             Col = col;
             m_normal = normalColor;
-            m_preview = previewColor;
-            m_defaultPreview = previewColor;
-            m_success = successColor;
-            m_deployedColor = successColor;
             m_lastRevision = -1;
-            m_error = errorColor;
-            m_deployed = false;
-            m_deployTime = -10;
             if (!m_original)
             {
                 m_original = GetComponent<SpriteRenderer>();
@@ -52,56 +33,37 @@ namespace MainScene.BattlePart.Shikaku
             if (!m_tile)
             {
                 m_tile = MakeSprite("Ground", 0);
-                m_tile.sprite = m_original.sprite;
-                m_soldier = MakeSprite("Army", 3);
                 m_flag = MakeSprite("OrderFlag", 4);
                 m_orderText = MakeText("Order", 10);
                 m_targetText = MakeText("Teaching", 13);
             }
 
             m_original.enabled = false;
-            m_soldier.enabled = m_flag.enabled = false;
-            m_soldier.sprite = null;
-            m_soldierScale = Vector3.one;
-            m_soldier.transform.localScale = Vector3.one;
-            m_tile.transform.localPosition = Vector3.zero;
+            m_tile.enabled = true;
+            m_flag.enabled = false;
             m_flag.transform.localRotation = Quaternion.identity;
-            m_soldier.color = m_flag.color = Color.white;
-            m_orderText.color = new Color(.1f, .08f, .04f);
+            m_flag.color = Color.white;
+            m_targetText.enabled = false;
             m_orderText.text = m_targetText.text = "";
-            NowStatus = E_ShikakuCellStatus.Normal;
-            SetStatus(NowStatus);
         }
 
-        public void Configure(ShikakuLevelData data, BattleSettings battleSettings, Vector2 localSize)
+        public void Configure(ShikakuLevelData data, BattleSettings settings, Vector2 size)
         {
-            m_settings = battleSettings;
-            m_size = localSize;
-            m_tile.sprite = m_settings.groundSprite ? m_settings.groundSprite : m_original.sprite;
-            Fit(m_tile, m_size.x, m_size.y);
             var collider = GetComponent<BoxCollider2D>();
             collider.offset = Vector2.zero;
-            collider.size = m_size;
-            foreach (var text in new[]
+            collider.size = size;
+            size *= 1 - Mathf.Clamp(settings.CellGapPercent, 0, 40) / 100f;
+            m_tile.sprite = settings.groundSprite ? settings.groundSprite : m_original.sprite;
+            m_tile.color = m_normal;
+            Fit(m_tile, size.x, size.y);
+            if (settings.boardFont)
             {
-                m_orderText,
-                m_targetText
-            }
-
-            )
-            {
-                if (m_settings.boardFont)
-                {
-                    text.font = m_settings.boardFont;
-                }
-
-                text.rectTransform.sizeDelta = new Vector2(m_size.x * .92f, m_size.y * .42f);
+                m_orderText.font = m_targetText.font = settings.boardFont;
             }
 
             m_orderText.alignment = TextAlignmentOptions.Center;
-            // 将令占据上方主体空间，统一深色粗体；兵种颜色由旗帜和阵框表达。
-            m_orderText.rectTransform.sizeDelta = new Vector2(m_size.x * .94f, m_size.y * .5f);
-            m_orderText.transform.localPosition = new Vector3(0, m_size.y * .23f, -.03f);
+            m_orderText.rectTransform.sizeDelta = new Vector2(size.x * .94f, size.y * .5f);
+            m_orderText.transform.localPosition = new Vector3(0, size.y * .23f, -.03f);
             m_orderText.fontStyle = FontStyles.Bold;
             m_orderText.fontSize = 27;
             m_orderText.fontSizeMin = 6;
@@ -109,128 +71,74 @@ namespace MainScene.BattlePart.Shikaku
             m_orderText.margin = Vector4.zero;
             m_orderText.color = new Color32(22, 24, 28, 255);
             m_targetText.alignment = TextAlignmentOptions.BottomLeft;
-            m_targetText.transform.localPosition = new Vector3(0, -m_size.y * .25f, -.05f);
+            m_targetText.rectTransform.sizeDelta = new Vector2(size.x * .92f, size.y * .42f);
+            m_targetText.transform.localPosition = new Vector3(0, -size.y * .25f, -.05f);
             m_targetText.color = new Color(1, .8f, .1f);
-            var clue = data.ClueAt(new GridCell(Row, Col));
-            if (clue != null)
+            m_order = data.ClueAt(new GridCell(Row, Col));
+            if (m_order != null)
             {
-                string unit = ShikakuNames.Unit(clue.unit);
+                string unit = ShikakuNames.Unit(m_order.unit);
                 if (!m_orderText.font || !m_orderText.font.HasCharacter(unit[0]))
                 {
-                    unit = Code(clue.unit);
+                    unit = Code(m_order.unit);
                 }
 
-                m_orderText.text = unit + " " + clue.area;
-                m_flag.color = m_settings.UnitColor(clue.unit);
-                m_flag.sprite = m_settings.Flag(clue.unit);
+                m_orderPrefix = unit + " ";
+                m_orderText.text = m_orderPrefix + m_order.AreaLabel();
+                m_flag.color = settings.UnitColor(m_order.unit);
+                m_flag.sprite = settings.Flag(m_order.unit);
                 m_flag.enabled = m_flag.sprite;
-                Fit(m_flag, m_size.x * .28f, m_size.y * .45f);
-                m_flag.transform.localPosition = new Vector3(-m_size.x * .32f, -m_size.y * .23f, -.02f);
+                Fit(m_flag, size.x * .28f, size.y * .45f);
+                m_flag.transform.localPosition = new Vector3(-size.x * .32f, -size.y * .23f, -.02f);
             }
-
-            ChangeStatus(E_ShikakuCellStatus.Normal);
         }
 
-        public void Sync(ShikakuModel model, Color? selectionColor = null)
+        public void Sync(ShikakuModel model, float entrance, bool reducedMotion)
         {
-            m_preview = selectionColor.HasValue ? Color.Lerp(Color.white, selectionColor.Value, .45f) : m_defaultPreview;
+            var cell = new GridCell(Row, Col);
             if (m_lastRevision != model.Revision)
             {
                 m_lastRevision = model.Revision;
-                int region = model.RegionAt(new GridCell(Row, Col));
-                if (m_deployed)
+                bool deployed = model.RegionAt(cell) >= 0;
+                m_tile.enabled = !deployed;
+                if (m_order != null)
                 {
-                    m_soldier.transform.localScale = m_soldierScale;
+                    m_flag.enabled = !deployed && m_flag.sprite;
+                    m_orderText.text = m_orderPrefix + m_order.AreaLabel(deployed);
                 }
-
-                Sprite sprite = null;
-                m_deployedColor = m_success;
-                m_soldier.color = Color.white;
-                if (region >= 0)
-                {
-                    var rect = model.Regions[region];
-                    var clue = model.Level.clues.Find(x => rect.Contains(x.cell));
-                    var armyColor = m_settings.UnitColor(clue.unit);
-                    sprite = m_settings.Unit(clue.unit);
-                    m_deployedColor = Color.Lerp(Color.white, armyColor, .38f);
-                    m_soldier.color = Color.Lerp(Color.white, armyColor, .25f);
-                }
-
-                if (m_soldier.sprite != sprite)
-                {
-                    m_soldier.sprite = sprite;
-                    Fit(m_soldier, m_size.x * .62f, m_size.y * .5f);
-                }
-
-                if (sprite && !m_deployed)
-                {
-                    m_deployTime = Time.unscaledTime + (Row + Col) * .012f;
-                }
-
-                m_deployed = sprite != null;
-                m_soldierScale = m_soldier.transform.localScale;
-                m_soldier.enabled = sprite;
-                m_soldier.transform.localPosition = new Vector3(m_size.x * .1f, -m_size.y * .22f, -.02f);
             }
 
-            ChangeStatus(model.GetCellStatus(Row, Col));
-            bool teaching = model.InLesson && model.CurrentLesson.hasTarget && model.CurrentLesson.target.Equals(new GridCell(Row, Col));
-            m_targetText.text = teaching ? ">" : "";
-            bool reduced = GamePreferences.ReducedMotion;
-            float errorAge = Time.unscaledTime - m_errorStarted;
-            float shake = !reduced && NowStatus == E_ShikakuCellStatus.Error ? Mathf.Sin(errorAge * 65) * Mathf.Max(0, 1 - errorAge / .32f) * m_size.x * .045f : 0;
-            m_tile.transform.localPosition = new Vector3(shake, 0, 0);
-            float t = reduced ? 1 : Mathf.Clamp01((Time.unscaledTime - m_deployTime) / .28f);
-            float pop = t < .75f ? Mathf.Lerp(.2f, 1.13f, t / .75f) : Mathf.Lerp(1.13f, 1, (t - .75f) / .25f);
-            if (m_deployed)
+            bool teaching = model.InLesson && model.CurrentLesson.hasTarget && model.CurrentLesson.target.Equals(cell);
+            if (teaching != m_targetText.enabled)
             {
-                m_soldier.transform.localScale = m_soldierScale * pop;
+                m_targetText.enabled = teaching;
+                m_targetText.text = teaching ? ">" : "";
             }
 
-            m_flag.transform.localRotation = Quaternion.Euler(0, 0, reduced ? 0 : Mathf.Sin(Time.unscaledTime * 2.2f + Row + Col) * 2);
+            float delay = .14f * (Row + Col) / Mathf.Max(1, model.RowCount + model.ColCount - 2);
+            float time = Mathf.Clamp01((entrance - delay) / .22f);
+            float opacity = Mathf.Lerp(.27f, 1, 1 - (1 - time) * (1 - time));
+            if (m_tile.enabled && !Mathf.Approximately(m_tile.color.a, opacity))
+            {
+                m_tile.color = new Color(m_normal.r, m_normal.g, m_normal.b, opacity);
+            }
+            if (m_flag.enabled)
+            {
+                m_flag.transform.localRotation = Quaternion.Euler(0, 0, reducedMotion ? 0 : Mathf.Sin(Time.unscaledTime * 2.2f + Row + Col) * 2);
+                var color = m_flag.color;
+                if (!Mathf.Approximately(color.a, opacity))
+                {
+                    color.a = opacity;
+                    m_flag.color = color;
+                }
+            }
+            if (m_order != null && !Mathf.Approximately(m_orderText.alpha, opacity))
+            {
+                m_orderText.alpha = opacity;
+            }
             if (teaching)
             {
-                var color = m_targetText.color;
-                color.a = reduced ? 1 : .65f + .35f * Mathf.Sin(Time.unscaledTime * 4);
-                m_targetText.color = color;
-            }
-        }
-
-        public void ChangeStatus(E_ShikakuCellStatus status)
-        {
-            if (status == E_ShikakuCellStatus.Error && NowStatus != status)
-            {
-                m_errorStarted = Time.unscaledTime;
-            }
-
-            NowStatus = status;
-            SetStatus(status);
-        }
-
-        private void SetStatus(E_ShikakuCellStatus status)
-        {
-            if (!m_tile)
-            {
-                return;
-            }
-
-            switch (status)
-            {
-                case E_ShikakuCellStatus.Preview:
-                    m_tile.color = m_preview;
-                    break;
-                case E_ShikakuCellStatus.Success:
-                    m_tile.color = m_deployedColor;
-                    break;
-                case E_ShikakuCellStatus.Error:
-                    m_tile.color = m_error;
-                    break;
-                case E_ShikakuCellStatus.Hint:
-                    m_tile.color = new Color(.65f, .8f, 1);
-                    break;
-                default:
-                    m_tile.color = m_normal;
-                    break;
+                m_targetText.alpha = opacity * (reducedMotion ? 1 : .65f + .35f * Mathf.Sin(Time.unscaledTime * 4));
             }
         }
 

@@ -1,9 +1,9 @@
 {
-    "date": "2026-11-05T15:13:58",
+    "date": "2026-12-07T12:09:24",
     "unity": "2022.3.62f3",
-    "levels": 60,
-    "unique": 45,
-    "multiple": 15,
+    "levels": 120,
+    "unique": 95,
+    "multiple": 25,
     "errors": [],
     "notes": [
         "本报告不包含抖音 SDK、平台转换、真机性能、提审和上线认证。",

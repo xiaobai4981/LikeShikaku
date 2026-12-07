@@ -137,6 +137,9 @@ namespace MainScene.BattlePart.Shikaku
         public GridCell cell;
         public int area;
         public E_ArmyType unit = E_ArmyType.Infantry;
+        public bool hideArea;
+
+        public string AreaLabel(bool deployed = false) => hideArea && !deployed ? "?" : area.ToString();
     }
 
     [Serializable]
@@ -249,7 +252,7 @@ namespace MainScene.BattlePart.Shikaku
             return errors;
         }
 
-        // 规则指纹：防止关卡内容变化后恢复不兼容的局面。
+        // 规则指纹：格数显示状态不改变布阵规则，已有局面仍可恢复。
         public string Fingerprint()
         {
             var text = new System.Text.StringBuilder().Append("formation-v3|").Append(id).Append('|').Append(rows).Append('|').Append(cols).Append('|').Append(maximumErrors).Append('|').Append((int)formation).Append('|').Append(requireArcherSupport);
@@ -302,6 +305,20 @@ namespace MainScene.BattlePart.Shikaku
 
     public static class ShikakuNames
     {
+        public static string HiddenAreaTip(ShikakuLevelData level)
+        {
+            int hidden = 0;
+            foreach (var order in level.clues)
+            {
+                if (order.hideArea && ++hidden == 2)
+                {
+                    return "? 将令可根据周围军阵留下的空间推算，布对后显示格数。";
+                }
+            }
+
+            return hidden == 1 ? "用棋盘格数减去已知将令的格数，可推算 ? 将令。布对后显示格数。" : null;
+        }
+
         public static string FormationIdea(E_FormationTheme formation)
         {
             switch (formation)

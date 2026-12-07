@@ -45,14 +45,14 @@ namespace Common.Level
                     throw new ArgumentException(name + "：格子坐标越界或重复。");
                 }
 
-                if (entry.number < 0)
+                if (entry.number < 0 || (entry.hideArea && entry.number == 0))
                 {
-                    throw new ArgumentException(name + "：将令数字不能为负数。");
+                    throw new ArgumentException(name + "：将令数字不能为负数，问号将令须填入实际格数。");
                 }
 
                 if (entry.number > 0)
                 {
-                    data.clues.Add(new ArmyOrder { cell = cell, area = entry.number, unit = entry.armyType });
+                    data.clues.Add(new ArmyOrder { cell = cell, area = entry.number, unit = entry.armyType, hideArea = entry.hideArea });
                 }
             }
 
@@ -77,7 +77,7 @@ namespace Common.Level
             var list = new List<CellData>();
             foreach (var order in data.clues)
             {
-                list.Add(new CellData { position = new Vector2Int(order.cell.row, order.cell.col), number = order.area, armyType = order.unit });
+                list.Add(new CellData { position = new Vector2Int(order.cell.row, order.cell.col), number = order.area, armyType = order.unit, hideArea = order.hideArea });
             }
 
 
@@ -95,5 +95,7 @@ namespace Common.Level
         [Tooltip("0 为空地，正数为将令所需格数")]
         public int number;
         public E_ArmyType armyType;
+        [Tooltip("布对之前显示问号，number 仍填写将令所需格数")]
+        public bool hideArea;
     }
 }

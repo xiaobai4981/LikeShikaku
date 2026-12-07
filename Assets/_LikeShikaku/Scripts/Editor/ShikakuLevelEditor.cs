@@ -27,6 +27,7 @@ namespace LikeShikaku.Editor
         private GridCell m_selected;
         private GridCell? m_lastPainted;
         private int m_number = 4;
+        private bool m_hideArea;
         private E_ArmyType m_army = E_ArmyType.Infantry;
         private float m_boardCellSize = 48;
         private int m_newBoardSize = 10;
@@ -76,6 +77,7 @@ namespace LikeShikaku.Editor
 
             m_rows = config.determinant.x;
             m_cols = config.determinant.y;
+            m_hideArea = false;
             m_solution = null;
             m_validation = "";
             Repaint();
@@ -174,6 +176,7 @@ namespace LikeShikaku.Editor
             m_brush = (Brush)EditorGUILayout.EnumPopup("绘制工具", m_brush);
             EditorGUILayout.LabelField($"选中：第 {m_selected.row + 1} 行，第 {m_selected.col + 1} 列");
             m_number = Mathf.Max(1, EditorGUILayout.IntField("将令格数", m_number));
+            m_hideArea = EditorGUILayout.Toggle(new GUIContent("显示为 ?", "布对之前隐藏已填写的将令格数"), m_hideArea);
             m_army = (E_ArmyType)EditorGUILayout.EnumPopup("将令兵种", m_army);
             if (m_army == E_ArmyType.Any)
             {
@@ -263,7 +266,9 @@ namespace LikeShikaku.Editor
                     }
 
                     EditorGUI.DrawRect(rect, color);
-                    string label = entry.number > 0 ? ShikakuNames.Unit(entry.armyType) + " " + entry.number : "";
+                    string label = entry.number > 0
+                        ? ShikakuNames.Unit(entry.armyType) + " " + (entry.hideArea ? "?" : entry.number.ToString())
+                        : "";
                     style.normal.textColor = new Color32(22, 24, 28, 255);
                     style.fontSize = Mathf.Clamp(Mathf.RoundToInt(size * .38f), 12, 28);
                     while (style.fontSize > 9 && style.CalcSize(new GUIContent(label)).x > rect.width - 4)
@@ -319,6 +324,7 @@ namespace LikeShikaku.Editor
             var old = entries.Find(x => x.position.x == cell.row && x.position.y == cell.col);
             if (brush == Brush.选择)
             {
+                m_hideArea = old.hideArea;
                 if (old.number > 0)
                 {
                     m_number = old.number;
@@ -332,7 +338,7 @@ namespace LikeShikaku.Editor
             entries.RemoveAll(x => x.position.x == cell.row && x.position.y == cell.col);
             if (brush == Brush.将令)
             {
-                entries.Add(new CellData { position = new Vector2Int(cell.row, cell.col), number = m_number, armyType = m_army });
+                entries.Add(new CellData { position = new Vector2Int(cell.row, cell.col), number = m_number, armyType = m_army, hideArea = m_hideArea });
             }
 
             m_level.cellDatas = entries.ToArray();

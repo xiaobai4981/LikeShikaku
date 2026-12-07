@@ -37,7 +37,11 @@ internal static class Program
             {
                 var date = firstDate.AddDays(day);
                 var daily = ShikakuCampaign.CreateDaily(date);
-                Assert(daily.Fingerprint() == ShikakuCampaign.CreateDaily(date.AddHours(23)).Fingerprint(), "Daily puzzle must be deterministic within a date");
+                var later = ShikakuCampaign.CreateDaily(date.AddHours(23));
+                var hiddenOrders = daily.clues.FindAll(x => x.hideArea);
+                Assert(hiddenOrders.Count == 1 && hiddenOrders[0].cell.Equals(later.clues.Find(x => x.hideArea).cell),
+                    "Daily puzzle must hide the same single order throughout the date");
+                Assert(daily.Fingerprint() == later.Fingerprint(), "Daily puzzle must be deterministic within a date");
                 Assert(fingerprints.Add(daily.Fingerprint()), "Daily puzzle must change across dates");
                 var solved = ShikakuSolver.Solve(daily, null, 1);
                 Assert(solved.solutions.Count == 1 && !solved.budgetExceeded, $"Daily puzzle {daily.id} must have a solution (budget={solved.budgetExceeded})");
@@ -104,10 +108,10 @@ internal static class Program
                 formation = (E_FormationTheme)int.Parse(Regex.Match(yaml, @"formation: (\d+)").Groups[1].Value),
                 requireArcherSupport = Regex.Match(yaml, @"requireArcherSupport: (\d+)").Groups[1].Value == "1"
             };
-            foreach (Match cell in Regex.Matches(yaml, @"- position: \{x: (\d+), y: (\d+)\}\n    cellType: (\d+)\n    number: (\d+)\n    armyType: (\d+)"))
+            foreach (Match cell in Regex.Matches(yaml, @"- position: \{x: (\d+), y: (\d+)\}\n    cellType: (\d+)\n    number: (\d+)\n    armyType: (\d+)(?:\n    hideArea: ([01]))?"))
             {
                 Assert(cell.Groups[3].Value == "0", expected.id + " retired blocked cell");
-                level.clues.Add(new ArmyOrder { cell = new GridCell(int.Parse(cell.Groups[1].Value), int.Parse(cell.Groups[2].Value)), area = int.Parse(cell.Groups[4].Value), unit = (E_ArmyType)int.Parse(cell.Groups[5].Value) });
+                level.clues.Add(new ArmyOrder { cell = new GridCell(int.Parse(cell.Groups[1].Value), int.Parse(cell.Groups[2].Value)), area = int.Parse(cell.Groups[4].Value), unit = (E_ArmyType)int.Parse(cell.Groups[5].Value), hideArea = cell.Groups[6].Value == "1" });
             }
 
             Assert(level.Inspect().Count == 0, expected.id + " packaged configuration");
@@ -115,7 +119,9 @@ internal static class Program
             Assert(level.clues.Count == expected.clues.Count && level.rows == expected.rows && level.cols == expected.cols, expected.id + " packaged board dimensions");
             for (int i = 0; i < level.clues.Count; i++)
             {
-                Assert(level.clues[i].cell.Equals(expected.clues[i].cell) && level.clues[i].area == expected.clues[i].area && level.clues[i].unit == expected.clues[i].unit, expected.id + " packaged orders match fallback");
+                Assert(level.clues[i].cell.Equals(expected.clues[i].cell) && level.clues[i].area == expected.clues[i].area
+                    && level.clues[i].unit == expected.clues[i].unit && level.clues[i].hideArea == expected.clues[i].hideArea,
+                    expected.id + " packaged orders match fallback");
             }
 
             var solved = ShikakuSolver.Solve(level, null, 1);
@@ -129,6 +135,6 @@ internal static class Program
             Assert(session.Status == E_ShikakuPlayStatus.Won && session.CoveredArea == level.rows * level.cols, expected.id + " packaged full coverage");
         }
 
-        Console.WriteLine("PASS all 60 packaged Unity levels match fallback data and complete the full board");
+        Console.WriteLine($"PASS all {ShikakuCampaign.CampaignLevelCount} packaged Unity levels match fallback data and complete the full board");
     }
 }

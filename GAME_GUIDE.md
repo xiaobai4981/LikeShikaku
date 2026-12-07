@@ -2,15 +2,16 @@
 
 ## 运行
 
-打开 `Assets/BootScene.unity`，点击 Play。首页提供开始/继续布阵、选关和玩法说明。
+打开 `Assets/BootScene.unity`，点击 Play。首页显示当前关卡，可开始或继续布阵，也可进入每日推演或查看玩法说明。通过一关后点击“下一关”继续。
 从 MainScene 直接点击 Play 也会先回到 BootScene，完成原 Core 框架和对象池初始化。
 
 已实现核心矩形规则、教学、撤回/撤销、三级提示、暂停、重试、星级结算、逐关解锁与本地恢复。
 所有军阵均为完整矩形：每阵一道将令，面积与数字相同，最后覆盖全部可用格。
 所有棋盘格都需要覆盖。操练关仅使用基础规则；协同关还要求每支弓阵与任意步阵或枪阵共边，角接不算，一支护卫可保护多个弓阵。骑兵不能充当护卫。拒马、山石禁区和固定格的兵种、形状、面积限制仍不启用。
 数字 1 支持单格军阵。拖出棋盘后松手只取消；多指输入只跟随发起框选的手指。
+第 11、26、43、56 关和每日推演各有一道 `?` 将令。用棋盘总格数减去其余将令的格数即可推算。布对后显示格数，撤回后恢复问号。
 
-棋盘底部的操作按钮固定显示；长说明和教学文字可以滚动。
+战斗中棋盘下方保留提示和布阵反馈，暂停和撤销位于顶部。暂停菜单提供重开和设置。拖选时显示一整块半透明预览，布对后合成一张带兵种立绘的军阵卡片。长教学文字可以滚动。
 窗口失焦会暂停，返回后点击继续。撤回、取消和教学步骤不扣错，撤销不返还已使用的容错和提示。
 局部合法但会造成后续无解的军阵不会被扣错，可以撤回重排。
 
@@ -19,7 +20,7 @@
 打开菜单 **Tools → 军师八阵图 → 关卡编辑器**，快捷键 **Ctrl+Shift+L**。
 也可以双击任意 LevelConfig 资源直接打开画板。
 
-正式六十关及保留的自编关卡位于：
+正式 120 关和自编关卡资源位于：
 
 `Assets/_LikeShikaku/Content/Campaign/Levels/`
 
@@ -30,7 +31,7 @@
 
 1. 新建关卡，保存到 Assets 内。新关卡会使用一个可解模板并生成新的唯一 ID。
 2. 设置行列数（1～32），点击“应用尺寸”。顶部选择 10×10、12×12、16×16、20×20 或 32×32 后点“新建大关卡”，可创建独立可解模板。模板用于继续制作，不改写已有题库。缩小棋盘会移除范围外的配置，支持 Undo。
-3. 将令笔刷：设置数字与兵种，点击或拖动格子放置。
+3. 将令笔刷：设置数字与兵种，点击或拖动格子放置。要隐藏格数，填好实际数字后勾选“显示为 ?”。
 4. 选择笔刷读取将令数据到左侧；擦除笔刷清理格子。绘制支持 Ctrl+Z / Ctrl+Y。
 5. 点击“检查配置与解的数量”，区分配置错误、无解、唯一解、多解或超出搜索预算。
 6. 勾选“显示参考划分”检查一个可行解，保存资源。
@@ -71,7 +72,7 @@ BattleSettings 资源已配置提供的四兵种、阵旗、地形、孔明立�
 - ShikakuRules：实际提交、恢复和求解共用同一套判定。
 - ShikakuSolver：候选矩形与精确覆盖搜索，能区分无解和搜索未完成。
 - ShikakuController / Cell：沿用对象池格子与世界坐标表现。
-- BattleHUD：首页、说明、选关、暂停、战斗操作和结算。
+- BattleHUD：首页、说明、暂停、战斗操作和结算。
 - LevelConfig / LevelDatabase：可编辑关卡和正式顺序。
 - Editor：画板、资源补齐、校验和构建菜单。
 
@@ -121,7 +122,7 @@ dotnet build Tools/GameVerification/UnityIntegrationCompile.csproj --configurati
 
 ## 本轮完整游玩内容（2026-11-01）
 
-已保留原有二十关，追加四十个可编辑正式关卡。新增关卡使用独立 `campaign-21`～`campaign-60` ID，不改变旧进度 ID。你原有的 `training-21.asset`（10×10 自编阵图）保留在题库末尾，因此当前正式列表为 61 项。
+正式题库包含原有 60 关与新增的第 61～120 关。新增关卡采用独立的 `campaign-61`～`campaign-120` ID，分为六章，最大棋盘为 11×12。旧进度可继续。原有 `training-21.asset`（10×10 自编阵图）可从关卡编辑器打开和试玩。
 
 章节每十关一页：初入校场、八阵入门、变阵演武、山河推演、诸军相援、军师会试。额外内容显示为自编阵图。新增关卡包含基础矩形推演、弓阵护卫和三次容错会试；不会恢复已移除的禁区、拒马与特殊格规则。关卡通过可解性检查，多解也可合法通关；难度仍建议结合玩家试玩持续调整。
 
@@ -129,7 +130,7 @@ dotnet build Tools/GameVerification/UnityIntegrationCompile.csproj --configurati
 
 反馈包含部队部署弹跳、旗帜轻摆、部署飞散粒子、成阵金色粒子、错误格轻震、进度条过渡、按钮按压、菜单淡入与星级逐颗揭晓。粒子最多 72 条并复用，不创建碰撞体。声音包含点击、部署、撤军、错误、提示、成功、失败七类音效及一段循环音乐，由 `Tools/GameContent/GenerateAudio.py` 合成，没有引入第三方音频。首页和暂停界面可分别开关音乐、音效，或开启减少动画。
 
-`GameAudio` 只在第一次交互后启动音乐，切后台停止音效并暂停音乐。正式 Player 不在后台继续运行。重试增加确认，Escape 可关闭浮层或暂停；主菜单遮罩覆盖整屏，内容依安全区布局，选关和长说明支持滚动。
+`GameAudio` 只在第一次交互后启动音乐，切后台停止音效并暂停音乐。正式 Player 不在后台继续运行。重试增加确认，Escape 可关闭浮层或暂停。主菜单遮罩覆盖整屏，内容依安全区布局，长说明支持滚动。
 
 ## 本体发布检查与平台接入
 
@@ -169,7 +170,7 @@ python Tools/GameContent/ServeReview.py
 
 ## UI Prefab 与 Addressables
 
-战斗界面由 BattleScreenID 注册，BattleScreen 绑定对局数据，UIManager 将其打开在 Window 层。双击 Content/MainScene/BattlePart/Prefabs/BattleHUD.prefab，在 Prefab Mode 展开 SafeArea 和 Home、Pause、Result、Help、Settings、Confirm 子节点。编辑时可临时启用要查看的页面，完成后将弹层恢复为默认关闭。可调整布局、图片、字体、颜色、固定文案、按钮外观和页面动画组件。脚本按页面内的节点名称查找要绑定的组件，移动节点时请保留绑定节点名称与组件类型。选关网格在 SafeArea/LevelPicker 下，单项样式位于同目录的 LevelEntry.prefab。
+战斗界面由 BattleScreenID 注册，BattleScreen 绑定对局数据，UIManager 将其打开在 Window 层。双击 Content/MainScene/BattlePart/Prefabs/BattleHUD.prefab，在 Prefab Mode 展开 SafeArea 和 Home、Pause、Result、Help、Settings、Confirm 子节点。编辑时可临时启用要查看的页面，完成后将弹层恢复为默认关闭。可调整布局、图片、字体、颜色、固定文案、按钮外观和页面动画组件。脚本按页面内的节点名称查找要绑定的组件，移动节点时请保留绑定节点名称与组件类型。战斗背景由 BattleSettings 的 Battle Backdrop Sprite 指定，渲染在棋盘后方。
 
 题库位于 Content/Campaign。MainScene 组的 Shikaku/LevelDatabase 引用关卡，关卡作为其依赖一起打包。Audio 组管理 Shikaku/Audio/ 下的各音频地址。棋盘字体由 BattleSettings 引用。修改题库后按原构建流程重建 Addressables 内容。
 
