@@ -82,6 +82,7 @@ namespace MainScene.BattlePart.Shikaku
 
         public void Save(ShikakuModel session)
         {
+            bool firstClear = false;
             if (session != null)
             {
                 Data.resume = session.Capture();
@@ -95,6 +96,7 @@ namespace MainScene.BattlePart.Shikaku
                     var record = Data.records.Find(x => x.levelId == session.Level.id);
                     if (record == null)
                     {
+                        firstClear = true;
                         Data.records.Add(new ShikakuLevelRecord { levelId = session.Level.id, bestStars = session.Stars });
                     }
                     else
@@ -111,7 +113,12 @@ namespace MainScene.BattlePart.Shikaku
 
             try
             {
-                MainGameInstance.Instance.SaveProgress(m_key != Key, JsonUtility.ToJson(Data));
+                var game = MainGameInstance.Instance;
+                if (firstClear && game.Economy.CreditFirstClear(session.Level.id, m_key != Key))
+                {
+                    session.ClearReward = GameEconomy.ClearCoins;
+                }
+                game.SaveProgress(m_key != Key, JsonUtility.ToJson(Data));
                 LastWarning = null;
             }
             catch (Exception e)

@@ -8,9 +8,20 @@ using Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using MainScene.BattlePart.UI;
+using Douyin;
 
 public class MainGameInstance : GameInstance<MainGameInstance>
 {
+    [SerializeField] private AdManager m_ttAdManager;
+    public AdManager TTAdManager => m_ttAdManager;
+    public string rewardedVideoAdUnitId;
+    public string interstitialAdUnitId;
+    [SerializeField, Min(1)] private int m_staminaCapacity = 5;
+    [SerializeField, Min(1)] private int m_staminaRecoveryMinutes = GameEconomy.DefaultStaminaRecoveryMinutes;
+    public GameEconomy Economy { get; private set; }
+    private bool m_isValidation;
+    private float m_nextStaminaRefresh;
+
     private const string UserDataKey = "Shikaku.UserData.v1";
     private const string SdkSavingKey = "LikeShikaku";
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -58,6 +69,10 @@ public class MainGameInstance : GameInstance<MainGameInstance>
     private void UpdateSidebarEntry(string scene, string launchFrom, string location)
     {
         IsSideBarEnter = scene == "021036" && launchFrom == "homepage" && location == "sidebar_card";
+        if (IsSideBarEnter)
+        {
+            Economy?.ClaimSidebar(DateTime.Today);
+        }
         SidebarChanged?.Invoke();
     }
 
@@ -107,15 +122,70 @@ public class MainGameInstance : GameInstance<MainGameInstance>
         Application.runInBackground = Application.isEditor;
 
         InitSidebar();
-        LoadUserData();
+#if UNITY_EDITOR
+        m_isValidation = UnityEditor.SessionState.GetBool("Shikaku.ValidationRunning", false);
+#endif
+        if (m_isValidation)
+        {
+            m_localUserData = new UserData();
+        }
+        else
+        {
+            LoadUserData();
+        }
+        Economy = new GameEconomy(m_localUserData, m_staminaCapacity, SaveEconomy, m_staminaRecoveryMinutes);
+        if (IsSideBarEnter)
+        {
+            Economy.ClaimSidebar(DateTime.Today);
+        }
 
 #if UNITY_EDITOR
         Application.targetFrameRate = -1;
-#else
-        TT.SetPreferredFramesPerSecond(30);
+#elif UNITY_WEBGL
+        if (m_sdkReady && m_ttAdManager)
+        {
+            try
+            {
+                TT.SetPreferredFramesPerSecond(30);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("设置抖音帧率失败：" + exception.Message);
+            }
+            m_ttAdManager.CreateRewardedVideoAd(rewardedVideoAdUnitId);
+            try
+            {
+                string host = TT.GetSystemInfo()?.hostName;
+                m_ttAdManager.CanShowInterstitialAd = string.Equals(host, "Douyin", StringComparison.OrdinalIgnoreCase);
+                if (m_ttAdManager.CanShowInterstitialAd)
+                {
+                    m_ttAdManager.CreateInterstitialAd(interstitialAdUnitId);
+                }
+                else
+                {
+                    Debug.Log($"[插屏广告] 当前宿主未启用插屏：{host ?? "未知"}。");
+                }
+            }
+            catch (Exception exception)
+            {
+                m_ttAdManager.CanShowInterstitialAd = false;
+                Debug.LogWarning("[插屏广告] 读取宿主信息失败：" + exception.Message);
+            }
+        }
 #endif
 
         LoadBattleScene();
+    }
+
+    protected override void Update()
+    {
+        base.Update();
+        float now = Time.unscaledTime;
+        if (Economy != null && now >= m_nextStaminaRefresh)
+        {
+            m_nextStaminaRefresh = now + .5f;
+            Economy.RefreshStamina();
+        }
     }
 
     public static void LoadBattleScene()
@@ -189,8 +259,56 @@ public class MainGameInstance : GameInstance<MainGameInstance>
         SaveUserData();
     }
 
+    public void ShowRewarded(Action<bool> completed)
+    {
+        if (m_ttAdManager)
+        {
+            m_ttAdManager.ShowRewardedVideoAd((ended, _) => completed(ended));
+        }
+        else
+        {
+            completed(false);
+        }
+    }
+
+    public void ShowInterstitial(Action completed)
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        if (!m_sdkReady || !m_ttAdManager)
+        {
+            Debug.LogWarning($"[插屏广告] 跳过展示：{(!m_sdkReady ? "抖音 SDK 未就绪" : "场景未绑定 AdManager")}。");
+            completed();
+            return;
+        }
+#endif
+        if (m_ttAdManager)
+        {
+            m_ttAdManager.ShowInterstitialAd(completed);
+        }
+        else
+        {
+            completed();
+        }
+    }
+
+    private void SaveEconomy()
+    {
+        try
+        {
+            SaveUserData();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("金币或体力保存失败：" + exception.Message);
+        }
+    }
+
     private void SaveUserData()
     {
+        if (m_isValidation)
+        {
+            return;
+        }
         var nowUserData = m_localUserData;
 #if UNITY_WEBGL && !UNITY_EDITOR
         if (m_sdkReady)

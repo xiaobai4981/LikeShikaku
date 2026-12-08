@@ -6,10 +6,22 @@ namespace MainScene.BattlePart.Shikaku
     // A whole region is drawn as one card. The grid keeps its original input colliders.
     internal sealed class FormationCard : MonoBehaviour
     {
+        private const float LandingTime = .13f;
+        private const float SettleTime = .33f;
+        private const float LandingHighlight = .37f;
+        private const float IdlePeriod = 4.2f;
+        private const float IdlePulseTime = 2.1f;
         private SpriteRenderer m_edge;
         private SpriteRenderer m_face;
         private SpriteRenderer m_unit;
         private Color m_faceColor;
+        private Color m_edgeColor;
+        private Vector3 m_center;
+        private Vector2 m_size;
+        private Vector2 m_landingInset;
+        private float m_idlePhase;
+        private float m_idleStart;
+        private bool m_idleVisible;
         private float m_age;
 
         public static FormationCard Create(Transform parent, Sprite shape, SpriteRenderer reference, bool preview)
@@ -31,10 +43,13 @@ namespace MainScene.BattlePart.Shikaku
 
         public void Place(Vector3 center, Vector2 size, float cellSize, Color color, Sprite unit, bool animate)
         {
-            transform.localPosition = center;
+            m_center = center;
+            m_size = size;
+            m_landingInset = Vector2.Min(size * new Vector2(.11f, .14f), cellSize * new Vector2(.19f, .22f));
             m_edge.size = m_face.size = size;
             m_edge.transform.localPosition = Vector3.down * (cellSize * .037f);
-            m_edge.color = Color.Lerp(color, new Color(.12f, .2f, .16f), .45f);
+            m_edgeColor = Color.Lerp(color, new Color(.12f, .2f, .16f), .45f);
+            m_edge.color = m_edgeColor;
             m_faceColor = Color.Lerp(color, new Color(1, .98f, .91f), .23f);
             m_unit.sprite = unit;
             m_unit.enabled = unit != null;
@@ -51,8 +66,11 @@ namespace MainScene.BattlePart.Shikaku
             gameObject.SetActive(true);
             m_age = 0;
             enabled = animate && !GamePreferences.ReducedMotion;
-            transform.localScale = enabled ? Vector3.one * .86f : Vector3.one;
-            m_face.color = enabled ? Color.Lerp(m_faceColor, Color.white, .37f) : m_faceColor;
+            m_idlePhase = (center.x * .61f - center.y * .87f) / cellSize;
+            m_idleStart = Time.unscaledTime + (enabled ? SettleTime + .18f : 0);
+            m_idleVisible = false;
+            ApplyLandingPose(enabled ? 1 : 0, enabled ? 1 : 0);
+            m_face.color = enabled ? Color.Lerp(m_faceColor, Color.white, LandingHighlight) : m_faceColor;
         }
 
         public void Preview(Vector3 center, Vector2 size, float cellSize, Color color)
@@ -67,6 +85,34 @@ namespace MainScene.BattlePart.Shikaku
             gameObject.SetActive(true);
         }
 
+        public void SyncIdleMotion(float time, bool play)
+        {
+            if (enabled)
+            {
+                return;
+            }
+
+            float pulse = 0;
+            if (play && time >= m_idleStart)
+            {
+                float phase = Mathf.Repeat(time + m_idlePhase, IdlePeriod);
+                if (phase < IdlePulseTime)
+                {
+                    float wave = Mathf.Sin(phase / IdlePulseTime * Mathf.PI);
+                    pulse = wave * wave * Mathf.Clamp01((time - m_idleStart) / .35f);
+                }
+            }
+            if (pulse == 0 && !m_idleVisible)
+            {
+                return;
+            }
+
+            m_idleVisible = pulse > 0;
+            ApplyScale(m_landingInset.x * pulse * .17f, m_landingInset.y * pulse * .22f);
+            m_face.color = Color.Lerp(m_faceColor, Color.white, pulse * .075f);
+            m_edge.color = Color.Lerp(m_edgeColor, m_faceColor, pulse * .23f);
+        }
+
         private SpriteRenderer CreateLayer(string label, SpriteRenderer reference, int order, Sprite sprite)
         {
             var layer = new GameObject(label);
@@ -79,22 +125,43 @@ namespace MainScene.BattlePart.Shikaku
             return renderer;
         }
 
+        private void ApplyLandingPose(float sideways, float vertical)
+        {
+            float insetX = m_landingInset.x * sideways;
+            float insetY = m_landingInset.y * vertical;
+            // 抬起时保留在自身格子内，避免盖住相邻军阵。
+            transform.localPosition = m_center + Vector3.up * (insetY * .7f);
+            ApplyScale(insetX, insetY);
+        }
+
+        private void ApplyScale(float insetX, float insetY)
+        {
+            transform.localScale = new Vector3(1 - 2 * insetX / m_size.x, 1 - 2 * insetY / m_size.y, 1);
+        }
+
         private void Update()
         {
             m_age += Time.unscaledDeltaTime;
-            if (m_age >= .23f || GamePreferences.ReducedMotion)
+            if (m_age >= SettleTime || GamePreferences.ReducedMotion)
             {
-                transform.localScale = Vector3.one;
+                ApplyLandingPose(0, 0);
                 m_face.color = m_faceColor;
                 enabled = false;
                 return;
             }
 
-            float scale = m_age < .14f
-                ? Mathf.Lerp(.86f, 1.025f, 1 - Mathf.Pow(1 - m_age / .14f, 3))
-                : Mathf.Lerp(1.025f, 1, (m_age - .14f) / .09f);
-            transform.localScale = Vector3.one * scale;
-            m_face.color = Color.Lerp(m_faceColor, Color.white, (1 - m_age / .23f) * .37f);
+            if (m_age < LandingTime)
+            {
+                float remaining = 1 - m_age / LandingTime;
+                ApplyLandingPose(remaining * remaining, remaining * remaining * remaining);
+            }
+            else
+            {
+                float progress = (m_age - LandingTime) / (SettleTime - LandingTime);
+                float rebound = Mathf.Sin(progress * Mathf.PI) * (1 - progress) * .8f;
+                ApplyLandingPose(rebound * .28f, rebound);
+            }
+            m_face.color = Color.Lerp(m_faceColor, Color.white, (1 - m_age / SettleTime) * LandingHighlight);
         }
     }
 }

@@ -165,30 +165,36 @@ namespace MainScene.BattlePart.Shikaku
 
             if (number == 1)
             {
-                Teach(level, "按住将令所在格，拖到对角格后松手。每个矩形须包含一道将令，面积与数字相同。", E_TutorialAction.Deploy, level.clues[0].cell);
+                Teach(level, "按住起点，按标记方向拖过 3 格，松手布阵。", E_TutorialAction.Deploy, level.clues[0].cell, E_TutorialGuide.Gesture);
             }
 
             if (number == 2)
             {
-                Teach(level, "数字表示格数。六格既可以排成一行，也可以排成两行三列；长方形同样有效。", E_TutorialAction.Deploy, level.clues[0].cell);
+                Teach(level, "框出 2 行 × 3 列，共 6 格。", E_TutorialAction.Deploy, level.clues[0].cell, E_TutorialGuide.Gesture);
             }
 
             if (number == 3)
             {
-                level.lessons.Add(new TutorialStep { text = "试着框住两道将令，观察提示。本教学步骤不扣次数，也可跳过。", action = E_TutorialAction.InvalidSubmission, expectedFailure = E_ShikakuRuleFailure.MultipleClues });
-                Teach(level, "现在只框住一道将令，并让矩形面积等于数字。", E_TutorialAction.Deploy, level.clues[0].cell);
+                level.lessons.Add(new TutorialStep
+                {
+                    text = "试着按图框住两道将令。练习不扣容错。",
+                    action = E_TutorialAction.InvalidSubmission,
+                    expectedFailure = E_ShikakuRuleFailure.MultipleClues,
+                    guide = E_TutorialGuide.Gesture
+                });
+                Teach(level, "再试一次，只框住一道将令，格数和数字相同。", E_TutorialAction.Deploy, level.clues[0].cell, E_TutorialGuide.Gesture);
             }
 
             if (number == 4)
             {
-                Teach(level, "先部署这道六格将令。合法军阵也可以撤回调整。", E_TutorialAction.Deploy, level.clues[0].cell);
-                Teach(level, "点击刚部署的阵地撤回整支部队，撤回不扣次数。", E_TutorialAction.Remove, level.clues[0].cell);
-                Teach(level, "再部署这道将令，继续完成棋盘。", E_TutorialAction.Deploy, level.clues[0].cell);
+                Teach(level, "按图框出六格，先部署这支军阵。", E_TutorialAction.Deploy, level.clues[0].cell, E_TutorialGuide.Gesture);
+                Teach(level, "点一下这支军阵，整支部队就会撤回。", E_TutorialAction.Remove, level.clues[0].cell, E_TutorialGuide.Gesture);
+                Teach(level, "重新部署这支军阵，再完成剩下的格子。", E_TutorialAction.Deploy, level.clues[0].cell, E_TutorialGuide.Gesture);
             }
 
             if (number == 7)
             {
-                Teach(level, "从本关开始学习弓阵护卫：每支弓阵须与任意步阵或枪阵共边，角接不算。可以先布弓阵再补护卫；青色连线表示协同成立。", E_TutorialAction.Deploy, level.clues[1].cell);
+                Teach(level, "先布金框里的弓阵，再布共边的步阵或枪阵。青线标出两阵相连的位置。", E_TutorialAction.Deploy, level.clues[1].cell, E_TutorialGuide.SharedEdge);
             }
 
             if (number == 15)
@@ -332,9 +338,10 @@ namespace MainScene.BattlePart.Shikaku
             return order.ConvertAll(key => regions[key]);
         }
 
-        private static void Teach(ShikakuLevelData level, string text, E_TutorialAction action, GridCell target)
+        private static void Teach(ShikakuLevelData level, string text, E_TutorialAction action, GridCell target,
+            E_TutorialGuide guide = E_TutorialGuide.None)
         {
-            level.lessons.Add(new TutorialStep { text = text, action = action, hasTarget = true, target = target });
+            level.lessons.Add(new TutorialStep { text = text, action = action, hasTarget = true, target = target, guide = guide });
         }
 
         private static string Title(int n)

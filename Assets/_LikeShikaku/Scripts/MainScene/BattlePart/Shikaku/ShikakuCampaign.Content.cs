@@ -5,6 +5,11 @@ namespace MainScene.BattlePart.Shikaku
 {
     public static partial class ShikakuCampaign
     {
+        private const int DailySize = 10;
+        private const int DailyQuestions = 3;
+        private const int DailySearchBudget = 6000;
+        private const int DailyMinimumSearchNodes = 40;
+
         private static readonly string[] s_chapters =
         {
             "初入校场", "八阵入门", "变阵演武", "山河推演", "诸军相援", "军师会试",
@@ -47,21 +52,112 @@ namespace MainScene.BattlePart.Shikaku
             level.briefing = level.requireArcherSupport ? "兼顾因数与接应，让每支弓阵都得到步阵或枪阵护卫。" : "从边角将令出发，利用数字的因数组合逐步推演。";
             if (number == 21 || number == 31 || number == 51)
             {
-                Teach(level, number == 21 ? "进入进阶推演。先看只有少数长宽组合的将令，再利用已成军阵压缩周边空间。" : number == 31 ? "协同推演：步阵与枪阵可以接应弓阵。不要只顾面积，也要给护卫留下共边位置。" : "会试每局只有三次容错。预览、取消和撤回不扣次数，必要时使用三级提示。", E_TutorialAction.Deploy, level.clues[0].cell);
+                Teach(level, number == 21 ? "进入进阶推演。先看只有少数长宽组合的将令，再利用已成军阵压缩周边空间。" : number == 31 ? "协同推演：步阵与枪阵可以接应弓阵。不要只顾面积，也要给护卫留下共边位置。" : "会试每局只有三次容错。预览、取消和撤回不扣次数，必要时用提示标出一块可布阵的区域。", E_TutorialAction.Deploy, level.clues[0].cell);
             }
 
             return level;
         }
 
-        // 相同日期生成相同题目，使用独立进度；只依据本机日期，不产生联网排行或奖励。
-        public static ShikakuLevelData CreateDaily(DateTime date)
+        // 相同日期生成相同题目，已经开始的旧版当日对局仍可继续。
+        public static ShikakuLevelData CreateDaily(DateTime date, ShikakuResume saved = null)
+        {
+            string id = "daily-" + date.ToString("yyyyMMdd");
+            if (saved?.levelId == id && (saved.regions?.Count > 0 || saved.hintsUsed > 0 || saved.errors > 0))
+            {
+                var legacy = CreateLegacyDaily(date);
+                if (legacy.Fingerprint() == saved.fingerprint)
+                {
+                    return legacy;
+                }
+            }
+
+            int seed = date.Year * 10000 + date.Month * 100 + date.Day;
+            var level = CreateExpertDaily(seed);
+            level.id = id;
+            level.title = "每日推演 · " + date.ToString("MM月dd日");
+            level.maximumErrors = 2;
+            level.briefing = "高难推演：弓阵需有护卫。每日推演不消耗体力。";
+            return level;
+        }
+
+        internal static ShikakuLevelData CreateLegacyDaily(DateTime date)
         {
             int seed = date.Year * 10000 + date.Month * 100 + date.Day;
             var level = CreatePuzzle(seed, 7, 7, 11, true, 1);
             level.id = "daily-" + date.ToString("yyyyMMdd");
             level.title = "每日推演 · " + date.ToString("MM月dd日");
-            level.briefing = "今日一局：一阵一令，弓阵需有护卫。自由推演，不限容错；进度与闯关分开保存。";
+            level.briefing = "今日一局：一阵一令，弓阵需有护卫。每日推演不消耗体力。";
             level.clues[seed % level.clues.Count].hideArea = true;
+            return level;
+        }
+
+        private static ShikakuLevelData CreateExpertDaily(int seed)
+        {
+            var random = new Random(seed);
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                var level = CreatePuzzle(random.Next(1, 100000000), DailySize, DailySize, 21 + seed % 3, true, 3);
+                var possible = level.clues.FindAll(clue => clue.area > 2);
+                if (possible.Count < DailyQuestions)
+                {
+                    continue;
+                }
+                var fixedClues = ShikakuSolver.Solve(level, null, 2, DailySearchBudget);
+                if (fixedClues.solutions.Count != 1 || fixedClues.budgetExceeded)
+                {
+                    continue;
+                }
+                if (TryHideDailyOrders(level, possible, random))
+                {
+                    return level;
+                }
+            }
+
+            return CreateDailyReserve(random.Next(8));
+        }
+
+        private static bool TryHideDailyOrders(ShikakuLevelData level, List<ArmyOrder> possible, Random random)
+        {
+            for (int attempt = 0; attempt < 12; attempt++)
+            {
+                for (int i = 0; i < DailyQuestions; i++)
+                {
+                    int next = random.Next(i, possible.Count);
+                    (possible[i], possible[next]) = (possible[next], possible[i]);
+                    possible[i].hideArea = true;
+                }
+
+                // 只用玩家能看到的线索验解，排除必须猜隐藏格数的盘面。
+                var visibleClues = ShikakuSolver.SolveVisibleClues(level, DailySearchBudget);
+                if (!visibleClues.budgetExceeded && visibleClues.solutions.Count == 1
+                    && visibleClues.visitedNodes >= DailyMinimumSearchNodes)
+                {
+                    return true;
+                }
+                for (int i = 0; i < DailyQuestions; i++)
+                {
+                    possible[i].hideArea = false;
+                }
+            }
+            return false;
+        }
+
+        internal static ShikakuLevelData CreateDailyReserve(int symmetry)
+        {
+            // 生成次数用完时，用已验解的问号题及其旋转、镜像版本。
+            var level = CreatePuzzle(59776832, DailySize, DailySize, 23, true, 3);
+            level.clues[4].hideArea = level.clues[2].hideArea = level.clues[21].hideArea = true;
+            foreach (var clue in level.clues)
+            {
+                int row = clue.cell.row;
+                int col = clue.cell.col;
+                if ((symmetry & 1) != 0)
+                {
+                    (row, col) = (col, row);
+                }
+                clue.cell = new GridCell((symmetry & 2) == 0 ? row : DailySize - 1 - row,
+                    (symmetry & 4) == 0 ? col : DailySize - 1 - col);
+            }
             return level;
         }
 

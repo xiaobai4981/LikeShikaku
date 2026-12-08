@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace MainScene.BattlePart.Shikaku
 {
-    public class ShikakuController : MonoBehaviour
+    public partial class ShikakuController : MonoBehaviour
     {
         // 场景引用沿用原字段。
         [SerializeField]
@@ -51,6 +51,7 @@ namespace MainScene.BattlePart.Shikaku
         private Material m_lineMaterial;
         private ShikakuEffects m_effects;
         private Vector2 m_screenSize;
+        private Rect m_cameraSafeArea;
         private float m_boardEntrance = -1;
         public Camera GameCamera => m_camera;
         public Transform MapRoot => m_mapRoot;
@@ -198,7 +199,7 @@ namespace MainScene.BattlePart.Shikaku
                 return;
             }
 
-            if (m_screenSize != new Vector2(Screen.width, Screen.height))
+            if (m_screenSize != new Vector2(Screen.width, Screen.height) || m_cameraSafeArea != Screen.safeArea)
             {
                 FitCamera();
             }
@@ -218,6 +219,13 @@ namespace MainScene.BattlePart.Shikaku
                 m_drawnRevision = model.Revision;
             }
             SyncPreview(model);
+            SyncTutorialGuide(model, reducedMotion);
+            bool playIdle = !reducedMotion && !model.IsSelecting && model.Status == E_ShikakuPlayStatus.Playing;
+            float now = Time.unscaledTime;
+            foreach (var card in m_cards.Values)
+            {
+                card.SyncIdleMotion(now, playIdle);
+            }
 
             if (m_tipText)
             {
@@ -242,6 +250,7 @@ namespace MainScene.BattlePart.Shikaku
         private void FitCamera()
         {
             m_screenSize = new Vector2(Screen.width, Screen.height);
+            m_cameraSafeArea = Screen.safeArea;
             var settings = m_gameMode.BattleSettings;
             if (!settings.AutoFitCamera || !m_camera.orthographic)
             {
@@ -257,10 +266,13 @@ namespace MainScene.BattlePart.Shikaku
                 m_hasCameraBackup = true;
             }
 
-            var safe = Screen.safeArea;
-            float safeHeight = safe.height / Mathf.Max(1, Screen.height);
-            float height = Mathf.Min(Mathf.Clamp(settings.BoardViewportHeight, .35f, .9f), safeHeight * .64f);
-            float boardCenter = (safe.yMin + safe.height * .55f) / Mathf.Max(1, Screen.height);
+            var safe = m_cameraSafeArea;
+            float screenHeight = Mathf.Max(1, Screen.height);
+            float topInset = Mathf.Max(safe.height * .165f, screenHeight * .16f);
+            float bottomInset = safe.height * .222f;
+            float boardSpace = Mathf.Max(safe.height * .3f, safe.height - topInset - bottomInset);
+            float height = Mathf.Min(Mathf.Clamp(settings.BoardViewportHeight, .35f, .9f), boardSpace / screenHeight);
+            float boardCenter = (safe.yMin + bottomInset + boardSpace * .5f) / screenHeight;
             // 保持全屏清屏，通过相机中心偏移为下方界面留位置，避免弹窗关闭后残影。
             m_camera.rect = new Rect(0, 0, 1, 1);
             var bounds = new Bounds(m_mapRoot.TransformPoint(Vector3.zero), Vector3.zero);
@@ -357,7 +369,8 @@ namespace MainScene.BattlePart.Shikaku
                 }
                 var card = m_unusedCards.Count > 0 ? m_unusedCards.Pop() : FormationCard.Create(m_cardRoot, m_cardShape, reference, false);
                 var order = m_level.clues.Find(clue => rect.Contains(clue.cell));
-                card.Place(CardCenter(rect), CardSize(rect), m_blockSpacing, settings.UnitColor(order.unit), settings.Unit(order.unit), m_drawnRevision >= 0);
+                bool deployed = m_drawnRevision >= 0 && model.LastResult == E_ShikakuSelectResult.Success;
+                card.Place(CardCenter(rect), CardSize(rect), m_blockSpacing, settings.UnitColor(order.unit), settings.Unit(order.unit), deployed);
                 m_cards.Add(rect, card);
             }
         }
@@ -473,20 +486,7 @@ namespace MainScene.BattlePart.Shikaku
             }
             else
             {
-                var obj = new GameObject("FormationBorder");
-                obj.transform.SetParent(m_mapRoot, false);
-                line = obj.AddComponent<LineRenderer>();
-                line.useWorldSpace = false;
-                line.numCapVertices = 4;
-                if (!m_lineMaterial)
-                {
-                    m_lineMaterial = new Material(Shader.Find("Sprites/Default"));
-                }
-
-                line.sharedMaterial = m_lineMaterial;
-                var renderer = m_shikakuCells[0].GetComponent<SpriteRenderer>();
-                line.sortingLayerID = renderer.sortingLayerID;
-                line.sortingOrder = renderer.sortingOrder + 30;
+                line = CreateBoardLine(m_mapRoot, "FormationBorder", 30);
                 m_lines.Add(line);
             }
 
@@ -498,8 +498,28 @@ namespace MainScene.BattlePart.Shikaku
             line.SetPositions(points);
         }
 
+        private LineRenderer CreateBoardLine(Transform parent, string name, int order)
+        {
+            var obj = new GameObject(name);
+            obj.transform.SetParent(parent, false);
+            var line = obj.AddComponent<LineRenderer>();
+            line.useWorldSpace = false;
+            line.numCapVertices = 4;
+            line.numCornerVertices = 3;
+            if (!m_lineMaterial)
+            {
+                m_lineMaterial = new Material(Shader.Find("Sprites/Default"));
+            }
+            line.sharedMaterial = m_lineMaterial;
+            var reference = m_shikakuCells[0].GetComponent<SpriteRenderer>();
+            line.sortingLayerID = reference.sortingLayerID;
+            line.sortingOrder = reference.sortingOrder + order;
+            return line;
+        }
+
         public void ClearMap()
         {
+            ClearTutorialGuide();
             if (m_backdrop)
             {
                 m_backdrop.enabled = false;

@@ -52,6 +52,13 @@ namespace MainScene.BattlePart.Shikaku
         InvalidSubmission
     }
 
+    public enum E_TutorialGuide
+    {
+        None,
+        Gesture,
+        SharedEdge
+    }
+
     [Serializable]
     public struct GridCell : IEquatable<GridCell>
     {
@@ -150,6 +157,7 @@ namespace MainScene.BattlePart.Shikaku
         public bool hasTarget;
         public GridCell target;
         public E_ShikakuRuleFailure expectedFailure;
+        public E_TutorialGuide guide;
     }
 
     [Serializable]
@@ -163,8 +171,9 @@ namespace MainScene.BattlePart.Shikaku
         public bool requireArcherSupport;
         public int rows = 5;
         public int cols = 5;
-        // 0 为不限次数，教学步骤不消耗容错。
+        // 保留旧关卡的序列化值用于存档指纹，实际失误上限统一为 2 或 3。
         public int maximumErrors;
+        public int ErrorLimit => maximumErrors >= 3 ? 3 : 2;
         public List<ArmyOrder> clues = new List<ArmyOrder>();
         public List<TutorialStep> lessons = new List<TutorialStep>();
         public int AvailableArea => rows * cols;

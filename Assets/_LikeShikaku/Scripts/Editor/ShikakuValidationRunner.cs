@@ -112,6 +112,7 @@ namespace LikeShikaku.Editor
                     SessionState.SetInt("Shikaku.ValidationLevel", 0);
                     SessionState.SetInt("Shikaku.ValidationPhase", 0);
                     SessionState.SetBool("Shikaku.GameplayCaptured", false);
+                    SessionState.SetBool("Shikaku.TutorialCaptured", false);
                     SessionState.SetBool("Shikaku.LoadingCaptured", false);
                     SessionState.SetBool("Shikaku.GameplaySettled", false);
                     SessionState.SetBool("Shikaku.ReleaseSettingsClosed", false);
@@ -204,8 +205,14 @@ namespace LikeShikaku.Editor
                     {
                         return;
                     }
+                    var wallet = MainGameInstance.Instance.Economy;
+                    if (!mode.IsPlaytesting && (!wallet.CampaignChallengeActive || wallet.Stamina != wallet.StaminaCapacity))
+                    {
+                        throw new Exception("开始闯关时应记录本次挑战，体力应保持原值。");
+                    }
 
                     SessionState.SetInt("Shikaku.ValidationPhase", 1);
+                    SessionState.SetFloat("Shikaku.CaptureTime", (float)EditorApplication.timeSinceStartup);
                 }
 
                 int index = SessionState.GetInt("Shikaku.ValidationLevel", 0);
@@ -260,6 +267,21 @@ namespace LikeShikaku.Editor
 
                 var solution = ShikakuSolver.Solve(model.Level, null, 1).solutions[0];
                 var first = solution[0];
+                if (!mode.IsPlaytesting && (index < 4 || index == 6))
+                {
+                    if (index == 0 && !SessionState.GetBool("Shikaku.TutorialCaptured", false))
+                    {
+                        if (EditorApplication.timeSinceStartup - SessionState.GetFloat("Shikaku.CaptureTime", 0) < .6f)
+                        {
+                            return;
+                        }
+                        mode.ShikakuController.Sync(model);
+                        ScreenCapture.CaptureScreenshot("Temp/Shikaku-Tutorial.png");
+                        SessionState.SetBool("Shikaku.TutorialCaptured", true);
+                        return;
+                    }
+                    CheckTutorialGuide(mode, model, solution, index);
+                }
                 if (index == 14 && !SessionState.GetBool("Shikaku.GameplayCaptured", false))
                 {
                     var backdrop = mode.ShikakuController.GameCamera.transform.Find("BattleBackdrop");
@@ -293,6 +315,43 @@ namespace LikeShikaku.Editor
                                 && sky.y == SessionState.GetFloat("Shikaku.SkyMotionY", 0)))
                         {
                             throw new Exception("战斗云雾未按减少动画设置更新。");
+                        }
+                        var card = mode.ShikakuController.MapRoot.Find("FormationCards/FormationCard");
+                        float spacing = mode.BattleSettings.BlockSpacing;
+                        var center = new Vector3((first.left + first.right - model.ColCount + 1) * .5f * spacing,
+                            (model.RowCount - 1 - first.top - first.bottom) * .5f * spacing, 0);
+                        if (!card || (card.localPosition - center).sqrMagnitude > .000001f
+                            || card.localScale.x < .93f || card.localScale.y < .93f
+                            || card.localScale.x > 1 || card.localScale.y > 1)
+                        {
+                            throw new Exception("落位后军阵的轻动效超出格线范围。");
+                        }
+                        if (GamePreferences.ReducedMotion)
+                        {
+                            if (card.localScale != Vector3.one)
+                            {
+                                throw new Exception("开启减少动画时军阵不应播放呼吸动效。");
+                            }
+                        }
+                        else
+                        {
+                            if (card.localScale == Vector3.one)
+                            {
+                                if (EditorApplication.timeSinceStartup - SessionState.GetFloat("Shikaku.CaptureTime", 0) < 5.5)
+                                {
+                                    return;
+                                }
+                                throw new Exception("军阵落位后未播放呼吸动效。");
+                            }
+
+                            model.BeginSelection(new Vector2Int(first.top, first.left));
+                            mode.ShikakuController.Sync(model);
+                            if (card.localScale != Vector3.one)
+                            {
+                                throw new Exception("拖动框选时应暂停已部署军阵的呼吸动效。");
+                            }
+                            model.CancelSelection();
+                            mode.ShikakuController.Sync(model);
                         }
                         ScreenCapture.CaptureScreenshot("Temp/Shikaku-Gameplay.png");
                         SessionState.SetBool("Shikaku.GameplaySettled", true);
@@ -355,6 +414,11 @@ namespace LikeShikaku.Editor
                 {
                     throw new Exception("无法完成关卡 " + model.Level.id);
                 }
+                var campaignWallet = MainGameInstance.Instance.Economy;
+                if (!mode.IsPlaytesting && (!campaignWallet.CampaignChallengeActive || campaignWallet.Stamina != campaignWallet.StaminaCapacity))
+                {
+                    throw new Exception("通关与进入下一关不应消耗体力。");
+                }
 
                 var restored = new ShikakuModel(model.Level);
                 var resume = JsonUtility.FromJson<ShikakuResume>(JsonUtility.ToJson(model.Capture()));
@@ -377,6 +441,86 @@ namespace LikeShikaku.Editor
             {
                 Finish(false, exception.ToString());
             }
+        }
+
+        private static void CheckTutorialGuide(MainSceneGameMode mode, ShikakuModel model,
+            System.Collections.Generic.List<ShikakuRect> solution, int index)
+        {
+            var controller = mode.ShikakuController;
+            var simulation = mode.BattleManager.ShikakuSimulation;
+            var original = model.Capture();
+            var step = model.CurrentLesson;
+            controller.Sync(model);
+            var guide = controller.MapRoot.Find("TutorialGuide");
+            if (!guide || !guide.gameObject.activeSelf || guide.GetComponentsInChildren<Collider2D>().Length != 0)
+            {
+                throw new Exception("教学步骤缺少棋盘引导，或引导遮挡棋盘输入。");
+            }
+
+            var arrow = guide.Find("Direction").GetComponent<LineRenderer>();
+            var touch = guide.Find("Touch").GetComponent<LineRenderer>();
+            void Press(GridCell cell, bool down)
+            {
+                simulation.Tick(new ShikakuInputFrame
+                {
+                    HasCell = true, CellPosition = new Vector2Int(cell.row, cell.col), PressDown = down, PressUp = !down
+                }, .016f);
+                controller.Sync(model);
+            }
+
+            if (!arrow.enabled || touch.enabled == GamePreferences.ReducedMotion)
+            {
+                throw new Exception("拖拽教学应显示方向，并尊重减少动画设置。");
+            }
+            if (index == 2)
+            {
+                Press(model.Level.clues[0].cell, true);
+                Press(model.Level.clues[1].cell, false);
+                if (model.Errors != original.errors || model.LessonIndex != 1 || guide.gameObject.activeSelf)
+                {
+                    throw new Exception("错误示范应先显示反馈，进入下一教学步骤且不扣容错。");
+                }
+                model.AdvanceTime(model.ErrorDuration);
+                controller.Sync(model);
+                step = model.CurrentLesson;
+            }
+            if (index == 6 && (!guide.Find("Guard").GetComponent<LineRenderer>().enabled
+                || !guide.Find("SharedEdge").GetComponent<LineRenderer>().enabled))
+            {
+                throw new Exception("弓阵教学缺少护卫区域或共边标记。");
+            }
+
+            var target = solution.Find(rect => rect.Contains(step.target));
+            Press(new GridCell(target.top, target.left), true);
+            if (arrow.enabled || touch.enabled || !guide.gameObject.activeSelf)
+            {
+                throw new Exception("操作时应收起演示手势并保留目标框。");
+            }
+            Press(new GridCell(target.bottom, target.right), false);
+            if (index == 3)
+            {
+                if (model.CurrentLesson?.action != E_TutorialAction.Remove || !touch.enabled || arrow.enabled)
+                {
+                    throw new Exception("布阵后应切到点按撤回的教学。");
+                }
+                Press(step.target, true);
+                Press(step.target, false);
+                if (model.CurrentLesson?.action != E_TutorialAction.Deploy || !arrow.enabled || model.Regions.Count != 0)
+                {
+                    throw new Exception("点按撤回应切回拖拽教学。");
+                }
+                model.SkipLesson();
+                controller.Sync(model);
+            }
+            if (model.InLesson || guide.gameObject.activeSelf || model.HintsUsed != original.hintsUsed)
+            {
+                throw new Exception("完成或跳过教学后应关闭引导，且不消耗提示。");
+            }
+            if (!model.Restore(original))
+            {
+                throw new Exception("教学验证后无法恢复关卡初始状态。");
+            }
+            controller.Sync(model);
         }
 
         private static Vector4 ReadSkyMotion(MainSceneGameMode mode)

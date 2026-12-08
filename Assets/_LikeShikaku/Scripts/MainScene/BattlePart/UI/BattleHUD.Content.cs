@@ -38,7 +38,11 @@ namespace MainScene.BattlePart.UI
 
             if (UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
-                if (m_confirmOverlay)
+                if (m_economyOverlay)
+                {
+                    CloseEconomy();
+                }
+                else if (m_confirmOverlay)
                 {
                     CancelRestart();
                 }

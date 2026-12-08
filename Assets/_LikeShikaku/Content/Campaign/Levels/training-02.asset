@@ -33,7 +33,8 @@ MonoBehaviour:
   requireArcherSupport: 0
   maximumErrors: 0
   lessons:
-  - text: "\u6570\u5b57\u8868\u793a\u683c\u6570\u3002\u516d\u683c\u65e2\u53ef\u4ee5\u6392\u6210\u4e00\u884c\uff0c\u4e5f\u53ef\u4ee5\u6392\u6210\u4e24\u884c\u4e09\u5217\uff1b\u957f\u65b9\u5f62\u540c\u6837\u6709\u6548\u3002"
+  - text: "\u6846\u51fa 2 \u884c \u00d7 3 \u5217\uff0c\u5171 6 \u683c\u3002"
+    guide: 1
     action: 0
     hasTarget: 1
     target:

@@ -112,22 +112,16 @@ namespace MainScene.BattlePart.Shikaku.Tests
                 freedom.Submit(invalid);
             }
 
-            Check(freedom.Errors == 0 && freedom.Status == E_ShikakuPlayStatus.Playing, "Practice is unlimited");
+            Check(freedom.Errors == 0 && freedom.Status == E_ShikakuPlayStatus.Playing, "Scripted lessons do not deduct attempts");
             freedom.SkipLesson();
             for (int i = 0; i < 5; i++)
             {
                 freedom.Submit(invalid);
             }
 
-            Check(freedom.Errors == 5 && freedom.Status == E_ShikakuPlayStatus.Playing, "Unlimited play records errors without losing");
+            Check(freedom.Errors == 2 && freedom.Status == E_ShikakuPlayStatus.Lost, "Ordinary levels lose after two errors");
             var restoredFreedom = new ShikakuModel(freedom.Level);
-            Check(restoredFreedom.Restore(freedom.Capture()) && restoredFreedom.Errors == 5, "Unlimited mistake stats survive restore");
-            foreach (var rect in ShikakuSolver.Solve(freedom.Level, null, 1).solutions[0])
-            {
-                freedom.Submit(rect);
-            }
-
-            Check(freedom.Status == E_ShikakuPlayStatus.Won && freedom.Stars == 1, "Mistakes affect unlimited-level stars");
+            Check(restoredFreedom.Restore(freedom.Capture()) && restoredFreedom.Status == E_ShikakuPlayStatus.Lost, "New lost attempts stay lost on restore");
             var lessonSession = new ShikakuModel(levels[3]);
             var first = new ShikakuRect(0, 1, 0, 2);
             lessonSession.Submit(first);
@@ -160,6 +154,11 @@ namespace MainScene.BattlePart.Shikaku.Tests
             Check(activeSolve.solutions.Count == 1 && activeSolve.solutions[0].Contains(fullSolution[0]), "Hints preserve placed regions");
             Check(ShikakuSolver.Solve(levels[0], null, 2, 1).budgetExceeded, "Budget exhaustion is distinguished from no solution");
             report.Add("Save validation, pause, hint constraints and search budget passed");
+            CheckEconomy(exam);
+            CheckStaminaRecovery();
+            CheckCampaignChallengeStamina();
+            CheckDailyAttempts();
+            report.Add("Wallet migration, stamina limits, reward caps and persisted hint allowances passed");
             CheckDeadEnd();
             report.Add("Locally valid dead-end remains legal, solver detects no completion");
             CheckFormationSupport();
@@ -178,6 +177,150 @@ namespace MainScene.BattlePart.Shikaku.Tests
             CheckLargeBoards();
             report.Add("Large boards: 10x10, 12x16, 20x20, 32x32, 11x13, narrow boards; solving, full coverage, restore and indexed lookup passed");
             return report;
+        }
+
+        private static void CheckEconomy(ShikakuLevelData level)
+        {
+            int saves = 0;
+            var data = new UserData { coin = 40 };
+            var wallet = new GameEconomy(data, 5, () => saves++);
+            Check(wallet.Coins == 40 && wallet.Stamina == 5, "Legacy save keeps coins and gets full starting stamina");
+            for (int i = 0; i < wallet.StaminaCapacity; i++)
+            {
+                Check(wallet.TrySpendStamina(), "Each paid attempt costs one stamina");
+            }
+            Check(!wallet.TrySpendStamina() && saves == 0, "Exhausted stamina blocks entry and spend is batched with progress");
+            Check(new GameEconomy(data, 5, () => { }).Stamina == 0, "Reload does not replenish exhausted stamina");
+            Check(wallet.RestoreOneStamina() && wallet.Stamina == 1 && saves == 1, "Reward refills one point");
+            Check(wallet.TrySpendHintCoins() && wallet.Coins == 10 && !wallet.TrySpendHintCoins(), "Insufficient coins prevent purchase");
+            var date = new DateTime(2026, 12, 7);
+            Check(wallet.ClaimSidebar(date) && !wallet.ClaimSidebar(date) && !wallet.ClaimSidebar(date.AddDays(-1))
+                && wallet.Coins == GameEconomy.SidebarCoins + 10, "Sidebar reward is granted once per date");
+            Check(wallet.CreditFirstClear("daily-20261207", true) && !wallet.CreditFirstClear("daily-20261207", true), "Daily completion reward is idempotent");
+            data.coin = long.MaxValue - 1;
+            wallet.CreditCoins(GameEconomy.AdCoins);
+            Check(wallet.Coins == long.MaxValue, "Coin rewards saturate instead of overflowing");
+
+            var model = new ShikakuModel(level);
+            for (int i = 0; i < ShikakuModel.FreeHints; i++)
+            {
+                Check(model.UseHint(), "Initial hint allowance");
+            }
+            Check(!model.UseHint() && model.CanAddHint, "Empty allowance cannot be used");
+            model.Pause(true);
+            model.AddHint();
+            var restored = new ShikakuModel(level);
+            Check(restored.Restore(model.Capture()) && restored.RemainingHints == 1, "Purchased hint survives restore");
+            Check(restored.UseHint() && !restored.UseHint(), "A purchase adds exactly one use");
+            var legacy = model.Capture();
+            legacy.errorLimit = 0;
+            legacy.extraHints = 0;
+            legacy.hintsUsed = 9;
+            Check(restored.Restore(legacy) && restored.RemainingHints == 0, "Legacy hints stay consumed");
+            restored.AddHint();
+            Check(restored.RemainingHints == 1, "Legacy attempts can purchase more hints");
+        }
+
+        private static void CheckStaminaRecovery()
+        {
+            var now = new DateTimeOffset(2026, 12, 7, 8, 0, 0, TimeSpan.Zero);
+            int saves = 0;
+            var data = new UserData();
+            GameEconomy Load(UserData save) => new GameEconomy(save, 5, () => saves++, utcNow: () => now);
+
+            var wallet = Load(data);
+            Check(wallet.Stamina == 5 && wallet.SecondsUntilNextStamina == null, "Full stamina has no running countdown");
+            now = now.AddHours(4);
+            for (int i = 0; i < 5; i++)
+            {
+                Check(wallet.TrySpendStamina(), "Spending from full starts exactly one timer");
+            }
+            Check(wallet.Stamina == 0 && wallet.SecondsUntilNextStamina == 1800 && saves == 0,
+                "Time spent at cap cannot be banked");
+
+            now = now.AddMinutes(18);
+            Check(Load(data).SecondsUntilNextStamina == 720 && saves == 0, "Reload resumes the existing countdown");
+            now = now.AddMinutes(54);
+            wallet = Load(data);
+            Check(wallet.Stamina == 2 && wallet.SecondsUntilNextStamina == 1080 && saves == 1,
+                "Offline time credits every finished interval and preserves the remainder");
+            wallet.RefreshStamina();
+            Check(wallet.Stamina == 2 && saves == 1, "The same interval is never applied twice");
+            Check(wallet.RestoreOneStamina() && wallet.SecondsUntilNextStamina == 1080,
+                "A rewarded point keeps the remaining countdown");
+            Check(wallet.TrySpendStamina() && wallet.SecondsUntilNextStamina == 1080,
+                "Spending below the cap keeps the remaining countdown");
+
+            now = now.AddHours(3);
+            wallet.RefreshStamina();
+            Check(wallet.Stamina == 5 && wallet.SecondsUntilNextStamina == null && data.staminaRecoveryStartedUtcMs == 0,
+                "Automatic stamina stops at the cap and clears the timer");
+            Check(wallet.TrySpendStamina() && wallet.SecondsUntilNextStamina == 1800 && wallet.RestoreOneStamina()
+                && wallet.SecondsUntilNextStamina == null, "Reaching the cap with a reward also clears the timer");
+
+            var legacy = new UserData { economyVersion = 1, stamina = 0, coin = 33 };
+            int beforeMigration = saves;
+            wallet = Load(legacy);
+            Check(wallet.Stamina == 0 && wallet.Coins == 33 && wallet.SecondsUntilNextStamina == 1800 && saves == beforeMigration + 1,
+                "Old saves keep their balance and start the timer on migration");
+            now = now.AddMinutes(-5);
+            wallet.RefreshStamina();
+            Check(wallet.Stamina == 0 && !wallet.TrySpendStamina(), "Moving the clock back does not grant stamina");
+            now = now.AddMinutes(35);
+            Check(wallet.TrySpendStamina() && wallet.Stamina == 0 && wallet.SecondsUntilNextStamina == 1800,
+                "Attempts can spend a point recovered exactly at the deadline");
+            Console.WriteLine("PASS Stamina recovery, offline catch-up, migration and timer boundaries passed");
+        }
+
+        private static void CheckCampaignChallengeStamina()
+        {
+            var now = new DateTimeOffset(2026, 12, 8, 8, 0, 0, TimeSpan.Zero);
+            var data = new UserData();
+            GameEconomy Load() => new GameEconomy(data, 2, () => { }, utcNow: () => now);
+            var wallet = Load();
+            Check(!wallet.CampaignChallengeActive && wallet.Stamina == 2, "Home starts without an active campaign");
+            Check(wallet.TryBeginCampaignChallenge() && wallet.CampaignChallengeActive && wallet.Stamina == 2
+                && wallet.SecondsUntilNextStamina == null, "Starting a campaign does not debit stamina");
+            Check(wallet.TryBeginCampaignChallenge() && wallet.Stamina == 2, "Starting the next board leaves the same campaign active");
+            wallet = Load();
+            Check(wallet.CampaignChallengeActive && wallet.TryBeginCampaignChallenge() && wallet.Stamina == 2,
+                "A saved active campaign survives interruption without an extra debit");
+            Check(wallet.EndCampaignChallenge() && !wallet.CampaignChallengeActive && wallet.Stamina == 1
+                && wallet.SecondsUntilNextStamina == 1800, "Ending the challenge debits one and starts recovery");
+            Check(!wallet.EndCampaignChallenge() && wallet.Stamina == 1, "The same campaign cannot settle twice");
+
+            Check(wallet.TryBeginCampaignChallenge() && wallet.Stamina == 1 && wallet.EndCampaignChallenge()
+                && wallet.Stamina == 0 && !wallet.TryBeginCampaignChallenge(), "The last point is settled on exit and then blocks a new challenge");
+            now = now.AddMinutes(30);
+            Check(wallet.TryBeginCampaignChallenge() && wallet.Stamina == 1,
+                "An automatically recovered point makes the next campaign available without a debit");
+            Console.WriteLine("PASS Campaign stamina is spent once at settlement and active campaigns survive reload");
+        }
+
+        private static void CheckDailyAttempts()
+        {
+            int saves = 0;
+            var today = new DateTime(2026, 12, 8);
+            var data = new UserData { coin = GameEconomy.DailyAttemptPrice };
+            var wallet = new GameEconomy(data, 5, () => saves++);
+            Check(wallet.DailyAttempts(today) == 3 && !wallet.TryBuyDailyAttempt(today), "A new day starts with three free attempts");
+            Check(wallet.TrySpendDailyAttempt(today) && wallet.TrySpendDailyAttempt(today) && wallet.TrySpendDailyAttempt(today),
+                "Each daily start or retry can consume one free attempt");
+            Check(wallet.DailyAttempts(today) == 0 && !wallet.TrySpendDailyAttempt(today) && saves == 0,
+                "The fourth attempt is blocked and spending is batched with progress");
+            wallet = new GameEconomy(data, 5, () => saves++);
+            Check(wallet.DailyAttempts(today) == 0, "Reload does not reset same-day attempts");
+            Check(wallet.TryBuyDailyAttempt(today) && wallet.DailyAttempts(today) == 1 && wallet.Coins == 0 && saves == 1,
+                "Coin purchase saves currency and one extra attempt together");
+            Check(!wallet.TryBuyDailyAttempt(today) && wallet.TrySpendDailyAttempt(today) && !wallet.TryBuyDailyAttempt(today),
+                "Purchases require exhausted attempts and sufficient coins");
+            wallet.CreditDailyAdAttempt(today);
+            Check(wallet.DailyAttempts(today) == 1 && wallet.Coins == 0 && saves == 2, "A completed rewarded ad credits one attempt");
+            var tomorrow = today.AddDays(1);
+            Check(wallet.DailyAttempts(tomorrow) == 3 && wallet.TrySpendDailyAttempt(tomorrow)
+                && wallet.DailyAttempts(tomorrow) == 2 && wallet.DailyAttempts(today) == 2,
+                "Free attempts reset the next day and rolling back the date does not reset them again");
+            Console.WriteLine("PASS Daily attempt limits, purchases, ad reward and day rollover passed");
         }
 
         private static void CheckLargeBoards()

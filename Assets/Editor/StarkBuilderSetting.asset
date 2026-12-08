@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   tag: 0
   wasmResourceUrl: http://
-  OutputDir: E:\Desktop\unityBuild\WebGL\Shikaku\Dev
+  OutputDir: E:\Desktop\unityBuild\WebGL\Shikaku\Prod
   useByteAudioAPI: 0
   wasmMemorySize: 128
   isWebGL2: 1

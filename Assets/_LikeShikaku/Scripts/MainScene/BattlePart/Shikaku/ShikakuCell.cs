@@ -62,12 +62,12 @@ namespace MainScene.BattlePart.Shikaku
             }
 
             m_orderText.alignment = TextAlignmentOptions.Center;
-            m_orderText.rectTransform.sizeDelta = new Vector2(size.x * .94f, size.y * .5f);
-            m_orderText.transform.localPosition = new Vector3(0, size.y * .23f, -.03f);
+            m_orderText.rectTransform.sizeDelta = new Vector2(size.x * .98f, size.y * .58f);
+            m_orderText.transform.localPosition = new Vector3(0, size.y * .20f, -.03f);
             m_orderText.fontStyle = FontStyles.Bold;
-            m_orderText.fontSize = 27;
+            m_orderText.fontSize = 32;
             m_orderText.fontSizeMin = 6;
-            m_orderText.fontSizeMax = 27;
+            m_orderText.fontSizeMax = 32;
             m_orderText.margin = Vector4.zero;
             m_orderText.color = new Color32(22, 24, 28, 255);
             m_targetText.alignment = TextAlignmentOptions.BottomLeft;
@@ -88,7 +88,7 @@ namespace MainScene.BattlePart.Shikaku
                 m_flag.color = settings.UnitColor(m_order.unit);
                 m_flag.sprite = settings.Flag(m_order.unit);
                 m_flag.enabled = m_flag.sprite;
-                Fit(m_flag, size.x * .28f, size.y * .45f);
+                Fit(m_flag, size.x * .34f, size.y * .49f);
                 m_flag.transform.localPosition = new Vector3(-size.x * .32f, -size.y * .23f, -.02f);
             }
         }
@@ -108,7 +108,8 @@ namespace MainScene.BattlePart.Shikaku
                 }
             }
 
-            bool teaching = model.InLesson && model.CurrentLesson.hasTarget && model.CurrentLesson.target.Equals(cell);
+            var lesson = model.CurrentLesson;
+            bool teaching = lesson != null && lesson.guide == E_TutorialGuide.None && lesson.hasTarget && lesson.target.Equals(cell);
             if (teaching != m_targetText.enabled)
             {
                 m_targetText.enabled = teaching;

@@ -16,6 +16,8 @@ namespace MainScene.BattlePart.Shikaku
         public string fingerprint;
         public int errors;
         public int hintsUsed;
+        public int extraHints;
+        public int errorLimit;
         public int lessonIndex;
         public List<ShikakuRect> regions = new List<ShikakuRect>();
         public List<ShikakuSnapshot> history = new List<ShikakuSnapshot>();
@@ -23,6 +25,7 @@ namespace MainScene.BattlePart.Shikaku
 
     public sealed partial class ShikakuModel
     {
+        public const int FreeHints = 3;
         public ShikakuLevelData Level { get; }
 
         private readonly List<ShikakuRect> m_regions = new List<ShikakuRect>();
@@ -33,6 +36,9 @@ namespace MainScene.BattlePart.Shikaku
         public IReadOnlyList<ShikakuRect> Regions => m_readOnlyRegions;
         public int Errors { get; private set; }
         public int HintsUsed { get; private set; }
+        public int ExtraHints { get; private set; }
+        public int RemainingHints => (int)Math.Max(0, Math.Min(int.MaxValue, (long)FreeHints + ExtraHints - HintsUsed));
+        public int ClearReward { get; set; }
         public int LessonIndex { get; private set; }
         public int Revision { get; private set; }
         public E_ShikakuPlayStatus Status { get; private set; } = E_ShikakuPlayStatus.Playing;
@@ -121,7 +127,7 @@ namespace MainScene.BattlePart.Shikaku
                 if (!teaching)
                 {
                     Errors++;
-                    if (Level.maximumErrors > 0 && Errors >= Level.maximumErrors)
+                    if (Errors >= Level.ErrorLimit)
                     {
                         Status = E_ShikakuPlayStatus.Lost;
                     }
@@ -136,7 +142,10 @@ namespace MainScene.BattlePart.Shikaku
             Revision++;
             AdvanceLesson(E_TutorialAction.Deploy, rect, E_ShikakuRuleFailure.None);
             CheckWin();
-            SetNotice(Level.requireArcherSupport && Status != E_ShikakuPlayStatus.Won ? (CoveredArea == Level.AvailableArea ? "全盘已覆盖，仍有弓阵缺少护卫；点击军阵撤回调整，不扣错。" : "部队就位，可继续部署护卫。") + "\n" + ShikakuRules.FormationProgress(Level, m_regions) : result.message, E_ShikakuSelectResult.Success);
+            string notice = Level.requireArcherSupport && CoveredArea == Level.AvailableArea && Status != E_ShikakuPlayStatus.Won
+                ? "全盘已覆盖，仍有弓阵缺少护卫；点击军阵撤回调整，不扣错。"
+                : result.message;
+            SetNotice(notice, E_ShikakuSelectResult.Success);
             return result;
         }
 
@@ -234,12 +243,26 @@ namespace MainScene.BattlePart.Shikaku
             }
         }
 
-        public void UseHint()
+        public bool UseHint()
         {
-            if (Status == E_ShikakuPlayStatus.Playing)
+            if (Status != E_ShikakuPlayStatus.Playing || RemainingHints == 0 || HintsUsed == int.MaxValue)
             {
-                HintsUsed++;
-                SetResult(E_ShikakuSelectResult.Hint);
+                return false;
+            }
+            HintsUsed++;
+            SetResult(E_ShikakuSelectResult.Hint);
+            return true;
+        }
+
+        public bool CanAddHint => (Status == E_ShikakuPlayStatus.Playing || Status == E_ShikakuPlayStatus.Paused)
+            && RemainingHints == 0 && HintsUsed < int.MaxValue && ExtraHints < int.MaxValue;
+
+        public void AddHint()
+        {
+            if (CanAddHint)
+            {
+                ExtraHints++;
+                SetResult(E_ShikakuSelectResult.StateChanged);
             }
         }
 
@@ -269,6 +292,8 @@ namespace MainScene.BattlePart.Shikaku
                 fingerprint = Level.Fingerprint(),
                 errors = Errors,
                 hintsUsed = HintsUsed,
+                extraHints = ExtraHints,
+                errorLimit = Level.ErrorLimit,
                 lessonIndex = LessonIndex,
                 regions = new List<ShikakuRect>(m_regions),
                 history = copy
@@ -277,7 +302,8 @@ namespace MainScene.BattlePart.Shikaku
 
         public bool Restore(ShikakuResume data)
         {
-            if (data == null || data.levelId != Level.id || data.fingerprint != Level.Fingerprint() || data.errors < 0 || (Level.maximumErrors > 0 && data.errors > Level.maximumErrors) || data.hintsUsed < 0 || data.lessonIndex < 0 || data.lessonIndex > Level.lessons.Count || !ValidRegions(data.regions))
+            if (data == null || data.levelId != Level.id || data.fingerprint != Level.Fingerprint() || data.errors < 0
+                || data.hintsUsed < 0 || data.extraHints < 0 || data.lessonIndex < 0 || data.lessonIndex > Level.lessons.Count || !ValidRegions(data.regions))
             {
                 return false;
             }
@@ -300,13 +326,21 @@ namespace MainScene.BattlePart.Shikaku
                 }
             }
 
+            bool inProgressBeforeLimitChange = data.errorLimit == 0
+                && (Level.maximumErrors == 0 || data.errors < Level.maximumErrors);
             Errors = data.errors;
             HintsUsed = data.hintsUsed;
+            ExtraHints = data.errorLimit == 0 ? Math.Max(data.extraHints, data.hintsUsed - FreeHints) : data.extraHints;
             LessonIndex = data.lessonIndex;
-            Status = Level.maximumErrors > 0 && Errors >= Level.maximumErrors ? E_ShikakuPlayStatus.Lost : E_ShikakuPlayStatus.Playing;
-            if (Status == E_ShikakuPlayStatus.Playing)
+            Status = E_ShikakuPlayStatus.Playing;
+            CheckWin();
+            if (Status != E_ShikakuPlayStatus.Won)
             {
-                CheckWin();
+                Errors = Math.Min(Errors, inProgressBeforeLimitChange ? Level.ErrorLimit - 1 : Level.ErrorLimit);
+                if (Errors >= Level.ErrorLimit)
+                {
+                    Status = E_ShikakuPlayStatus.Lost;
+                }
             }
 
             Revision++;

@@ -31,20 +31,42 @@ internal static class Program
             }
 
             CheckPackagedLevels();
+            var legacyDate = new DateTime(2026, 12, 8);
+            var legacy = ShikakuCampaign.CreateLegacyDaily(legacyDate);
+            var legacyAttempt = new ShikakuModel(legacy);
+            Assert(legacyAttempt.Submit(ShikakuSolver.Solve(legacy, null, 1).solutions[0][0]).IsValid, "Legacy daily fixture must accept a move");
+            var saved = legacyAttempt.Capture();
+            Assert(new ShikakuModel(ShikakuCampaign.CreateDaily(legacyDate, saved)).Restore(saved),
+                "An in-progress legacy daily remains available for the corresponding date");
+            Assert(ShikakuCampaign.CreateDaily(legacyDate).rows == 10, "A fresh daily uses the new board");
+            for (int variant = 0; variant < 8; variant++)
+            {
+                var reserve = ShikakuCampaign.CreateDailyReserve(variant);
+                var visible = ShikakuSolver.SolveVisibleClues(reserve, 6000);
+                Assert(visible.solutions.Count == 1 && !visible.budgetExceeded
+                    && reserve.clues.FindAll(order => order.hideArea).Count == 3, "Reserve daily must be deducible from visible clues");
+            }
+
             var firstDate = new DateTime(2026, 12, 15);
             var fingerprints = new System.Collections.Generic.HashSet<string>();
+            var visibleLayouts = new System.Collections.Generic.HashSet<string>();
             for (int day = 0; day < 400; day++)
             {
                 var date = firstDate.AddDays(day);
                 var daily = ShikakuCampaign.CreateDaily(date);
                 var later = ShikakuCampaign.CreateDaily(date.AddHours(23));
-                var hiddenOrders = daily.clues.FindAll(x => x.hideArea);
-                Assert(hiddenOrders.Count == 1 && hiddenOrders[0].cell.Equals(later.clues.Find(x => x.hideArea).cell),
-                    "Daily puzzle must hide the same single order throughout the date");
+                string Layout(ShikakuLevelData puzzle) => string.Join("|", puzzle.clues.ConvertAll(order => $"{order.cell.row},{order.cell.col},{order.AreaLabel()},{order.unit}"));
+                Assert(daily.rows == 10 && daily.cols == 10 && daily.clues.Count >= 21 && daily.requireArcherSupport
+                    && daily.clues.FindAll(x => x.hideArea && x.area > 2).Count == 3,
+                    "New daily must use the high-difficulty board and three hidden orders");
+                string layout = Layout(daily);
+                Assert(layout == Layout(later), "Visible daily layout must stay the same throughout the date");
+                visibleLayouts.Add(layout);
                 Assert(daily.Fingerprint() == later.Fingerprint(), "Daily puzzle must be deterministic within a date");
                 Assert(fingerprints.Add(daily.Fingerprint()), "Daily puzzle must change across dates");
-                var solved = ShikakuSolver.Solve(daily, null, 1);
-                Assert(solved.solutions.Count == 1 && !solved.budgetExceeded, $"Daily puzzle {daily.id} must have a solution (budget={solved.budgetExceeded})");
+                var solved = ShikakuSolver.SolveVisibleClues(daily, 6000);
+                Assert(solved.solutions.Count == 1 && !solved.budgetExceeded,
+                    $"Daily puzzle {daily.id} must have a unique solution using visible clues (budget={solved.budgetExceeded})");
                 var session = new ShikakuModel(daily);
                 foreach (var rect in solved.solutions[0])
                 {
@@ -55,7 +77,8 @@ internal static class Program
                 Assert(!new ShikakuModel(ShikakuCampaign.CreateDaily(date.AddDays(1))).Restore(session.Capture()), "Daily saves must not restore into another date");
             }
 
-            Console.WriteLine("PASS 400 daily challenges across month/year boundaries: deterministic, solvable, completable and date-isolated");
+            Assert(visibleLayouts.Count >= 395, "Daily boards must remain varied across the test window");
+            Console.WriteLine("PASS 400 expert daily challenges across month/year boundaries: 3 hidden orders, uniquely deducible, completable and date-isolated");
             var level = ShikakuCampaign.CreateDefault()[0];
             var model = new ShikakuModel(level);
             var sim = new ShikakuSimulation(model);

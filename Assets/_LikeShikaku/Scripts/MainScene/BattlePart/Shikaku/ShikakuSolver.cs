@@ -15,6 +15,17 @@ namespace MainScene.BattlePart.Shikaku
     {
         public static ShikakuSolveResult Solve(ShikakuLevelData level, IReadOnlyList<ShikakuRect> placed = null, int solutionLimit = 2, int nodeBudget = 100000)
         {
+            return Solve(level, placed, solutionLimit, nodeBudget, false);
+        }
+
+        internal static ShikakuSolveResult SolveVisibleClues(ShikakuLevelData level, int nodeBudget)
+        {
+            return Solve(level, null, 2, nodeBudget, true);
+        }
+
+        private static ShikakuSolveResult Solve(ShikakuLevelData level, IReadOnlyList<ShikakuRect> placed, int solutionLimit,
+            int nodeBudget, bool ignoreHiddenAreas)
+        {
             if (level.Inspect().Count > 0)
             {
                 throw new ArgumentException("请先修复关卡配置。");
@@ -59,6 +70,18 @@ namespace MainScene.BattlePart.Shikaku
                 byCell[i] = new List<ShikakuRect>();
             }
 
+            int largestHiddenArea = 1;
+            if (ignoreHiddenAreas)
+            {
+                // 即使问号格数未知，其总面积仍由全盘减去已知将令得到。
+                foreach (var clue in level.clues)
+                {
+                    if (clue.hideArea)
+                    {
+                        largestHiddenArea += clue.area - 1;
+                    }
+                }
+            }
             foreach (var clue in level.clues)
             {
                 if (selected.Exists(r => r.Contains(clue.cell)))
@@ -66,34 +89,34 @@ namespace MainScene.BattlePart.Shikaku
                     continue;
                 }
 
+                bool unknown = ignoreHiddenAreas && clue.hideArea;
                 for (int height = 1; height <= level.rows; height++)
                 {
-                    if (clue.area % height != 0)
+                    if (!unknown && clue.area % height != 0)
                     {
                         continue;
                     }
 
-                    int width = clue.area / height;
-                    if (width > level.cols)
+                    int firstWidth = unknown ? 1 : clue.area / height;
+                    int lastWidth = Math.Min(level.cols, unknown ? largestHiddenArea / height : firstWidth);
+                    for (int width = firstWidth; width <= lastWidth; width++)
                     {
-                        continue;
-                    }
-
-                    for (int top = Math.Max(0, clue.cell.row - height + 1); top <= Math.Min(clue.cell.row, level.rows - height); top++)
-                    {
-                        for (int left = Math.Max(0, clue.cell.col - width + 1); left <= Math.Min(clue.cell.col, level.cols - width); left++)
+                        for (int top = Math.Max(0, clue.cell.row - height + 1); top <= Math.Min(clue.cell.row, level.rows - height); top++)
                         {
-                            var rect = new ShikakuRect(top, top + height - 1, left, left + width - 1);
-                            if (!ShikakuRules.Validate(level, rect, selected).IsValid)
+                            for (int left = Math.Max(0, clue.cell.col - width + 1); left <= Math.Min(clue.cell.col, level.cols - width); left++)
                             {
-                                continue;
-                            }
-
-                            for (int r = rect.top; r <= rect.bottom; r++)
-                            {
-                                for (int c = rect.left; c <= rect.right; c++)
+                                var rect = new ShikakuRect(top, top + height - 1, left, left + width - 1);
+                                if (!ShikakuRules.Validate(level, rect, selected, ignoreHiddenAreas).IsValid)
                                 {
-                                    byCell[r * level.cols + c].Add(rect);
+                                    continue;
+                                }
+
+                                for (int r = rect.top; r <= rect.bottom; r++)
+                                {
+                                    for (int c = rect.left; c <= rect.right; c++)
+                                    {
+                                        byCell[r * level.cols + c].Add(rect);
+                                    }
                                 }
                             }
                         }

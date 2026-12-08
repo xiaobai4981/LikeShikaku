@@ -11,6 +11,7 @@ namespace MainScene.BattlePart.UI
         private GameObject m_pauseOverlay;
         private GameObject m_resultOverlay;
         private GameObject m_helpOverlay;
+        private string m_helpRules;
         private bool m_showingHome;
         public void ShowHome()
         {
@@ -42,29 +43,25 @@ namespace MainScene.BattlePart.UI
             idleMotion.Play(Node<RectTransform>(content, "Background"), Node<RectTransform>(start.transform, "Arrow"), Node<RectTransform>(content, "Advisor"),
                 Node<RectTransform>(content, "FormationMedallion"), Node<RectTransform>(content, "HeroUnit0"),
                 Node<RectTransform>(content, "HeroUnit1"), Node<RectTransform>(content, "HeroUnit2"));
-            Wire(content, "Daily", () => { HideHome(); m_mode.StartDailyChallenge(); })
-                .gameObject.SetActive(!m_mode.IsPlaytesting);
+            var daily = Wire(content, "Daily", () => { if (!m_rewardPending) { m_mode.StartDailyChallenge(); } });
+            daily.gameObject.SetActive(!m_mode.IsPlaytesting);
+            m_homeDailyAttempts = Node<TextMeshProUGUI>(daily.transform, "Subtitle");
             Wire(content, "HelpButton", ShowHelp);
             Wire(content, "SettingsButton", ShowSettings);
             Wire(content, "SidebarButton", UISideBar.Show);
-            Node<TextMeshProUGUI>(content, "Summary").text = CampaignSummary();
+            BindHomeWallet(content);
             Node<TextMeshProUGUI>(content, "Playtest").gameObject.SetActive(m_mode.IsPlaytesting);
         }
 
         public void StartPlaying()
         {
-            HideHome();
             var model = m_mode.BattleManager.ShikakuModel;
-            if (model == null)
+            if (model == null || m_rewardPending)
             {
                 return;
             }
 
-            if (m_mode.IsDailyChallenge)
-            {
-                m_mode.BattleManager.EnterGameplay();
-            }
-            else if (model.Status == E_ShikakuPlayStatus.Lost)
+            if (model.Status == E_ShikakuPlayStatus.Lost)
             {
                 m_mode.RestartLevel();
             }
@@ -78,13 +75,18 @@ namespace MainScene.BattlePart.UI
             }
             else
             {
+                if (!m_mode.TryActivateCampaign(StartPlaying))
+                {
+                    return;
+                }
+                HideHome();
                 m_mode.BattleManager.EnterGameplay();
             }
 
             Refresh();
         }
 
-        private void HideHome()
+        public void HideHome()
         {
             m_showingHome = false;
             m_chapter.gameObject.SetActive(true);
@@ -94,9 +96,19 @@ namespace MainScene.BattlePart.UI
             ClearOverlay(ref m_helpOverlay);
         }
 
+        private string ReturnHomeCaption() => !m_mode.IsDailyChallenge && Wallet.CampaignChallengeActive
+            ? "退出闯关 · 体力 -1"
+            : "返回主界面";
+
+        private void LeaveBattle()
+        {
+            m_mode.BattleManager.ExitCampaignChallenge();
+            ShowHome();
+        }
+
         private void RefreshMenus()
         {
-            if (m_showingHome || m_mode == null)
+            if (m_showingHome || m_mode == null || m_economyOverlay)
             {
                 return;
             }
@@ -136,8 +148,8 @@ namespace MainScene.BattlePart.UI
                     heading = "八阵告捷";
                 }
 
-                string detail = won ? $"获得 {model.Stars} 星 · 失误 {model.Errors} 次 · 提示 {model.HintsUsed} 次" : "整顿旗鼓，再试一次。";
-                var content = CreateMenu("Result", heading, detail, out m_resultOverlay);
+                var content = CreateMenu("Result", heading, won ? "" : "整顿旗鼓，再试一次。", out m_resultOverlay);
+                RefreshResultLabels(content, model, won);
                 var resultPage = (RectTransform)content;
                 var resultPanel = Node<RectTransform>(resultPage, "Parchment");
                 resultPage.GetComponent<Image>().color = won ? new Color32(249, 224, 161, 255) : new Color32(19, 35, 31, 161);
@@ -170,17 +182,9 @@ namespace MainScene.BattlePart.UI
                 formation.gameObject.SetActive(won);
                 formation.text = ShikakuNames.FormationIdea(model.Level.formation) + "\n" + ShikakuRules.FormationProgress(model.Level, model.Regions);
                 bool hasNext = won && !m_mode.IsDailyChallenge && m_mode.CurrentLevelIndex + 1 < m_mode.Campaign.Count;
-                Wire(content, "Next", () =>
-                {
-                    ClearOverlay(ref m_resultOverlay);
-                    m_mode.NextLevel();
-                }).gameObject.SetActive(hasNext);
-                var retry = Wire(content, "Retry", () =>
-                {
-                    ClearOverlay(ref m_resultOverlay);
-                    m_mode.RestartLevel();
-                });
-                var home = Wire(content, "HomeButton", ShowHome);
+                Wire(content, "Next", m_mode.NextLevel).gameObject.SetActive(hasNext);
+                var retry = Wire(content, "Retry", m_mode.RestartLevel);
+                var home = Wire(content, "HomeButton", LeaveBattle, ReturnHomeCaption());
                 SetResultAction(retry, !won, new Color32(143, 61, 43, 255));
                 SetResultAction(home, won && !hasNext, new Color32(32, 82, 62, 255));
                 retry.transform.SetAsLastSibling();
@@ -202,7 +206,7 @@ namespace MainScene.BattlePart.UI
                 Wire(content, "Resume", () => m_mode.BattleManager.EnterGameplay());
                 Wire(content, "Retry", ConfirmRestart);
                 Wire(content, "SettingsButton", ShowSettings);
-                Wire(content, "HomeButton", ShowHome);
+                Wire(content, "HomeButton", LeaveBattle, ReturnHomeCaption());
             }
             else if (model.Status != E_ShikakuPlayStatus.Paused)
             {
@@ -214,6 +218,9 @@ namespace MainScene.BattlePart.UI
         {
             ClearOverlay(ref m_helpOverlay);
             var content = CreateMenu("Help", null, null, out m_helpOverlay);
+            var detail = Node<TextMeshProUGUI>(content, "Detail");
+            m_helpRules ??= detail.text;
+            detail.text = m_showingHome ? CampaignSummary() + "\n\n" + m_helpRules : m_helpRules;
             Wire(content, "Back", () => ClearOverlay(ref m_helpOverlay));
         }
 

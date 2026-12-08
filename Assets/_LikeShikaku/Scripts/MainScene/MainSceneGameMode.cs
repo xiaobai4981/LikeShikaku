@@ -66,6 +66,7 @@ namespace MainScene
         }
 
         private bool m_isStarting;
+        private bool m_retryPending;
         public override async UniTask Init()
         {
             UILoading.Report(.4f, "正在读取关卡");
@@ -173,7 +174,7 @@ namespace MainScene
                 }
             }
 
-            await StartLevelAsync(CurrentLevelIndex, m_autoResume && !IsPlaytesting);
+            await StartLevelAsync(CurrentLevelIndex, m_autoResume && !IsPlaytesting, !IsPlaytesting);
             UILoading.Report(.95f, "正在整理布阵进度");
             if (!IsPlaytesting)
             {
@@ -191,9 +192,13 @@ namespace MainScene
             StartLevelAsync(index, resume).Forget(exception => Debug.LogException(exception, this));
         }
 
-        private async UniTask StartLevelAsync(int index, bool resume)
+        private async UniTask StartLevelAsync(int index, bool resume, bool prepareOnly = false)
         {
-            if (m_isStarting || m_battleManager == null || index < 0 || index >= m_campaign.Count || !IsUnlocked(index))
+            if (m_isStarting || m_retryPending || m_battleManager == null || index < 0 || index >= m_campaign.Count || !IsUnlocked(index))
+            {
+                return;
+            }
+            if (!prepareOnly && !CheckCampaignAccess(() => StartLevel(index, resume)))
             {
                 return;
             }
@@ -204,7 +209,11 @@ namespace MainScene
                 IsDailyChallenge = false;
                 CurrentLevelIndex = index;
                 m_campaignIndex = index;
-                await m_battleManager.NormalGameStart(m_campaign[index], m_shikakuController, m_lifetime.Token, resume);
+                await m_battleManager.NormalGameStart(m_campaign[index], m_shikakuController, m_lifetime.Token, resume, prepareOnly: prepareOnly);
+                if (!prepareOnly)
+                {
+                    m_hud?.HideHome();
+                }
                 m_hud?.Refresh();
             }
             finally
@@ -220,6 +229,41 @@ namespace MainScene
 
         public void RestartLevel()
         {
+            if (m_retryPending || m_isStarting)
+            {
+                return;
+            }
+            var failed = m_battleManager.ShikakuModel;
+            if (failed?.Status != E_ShikakuPlayStatus.Lost)
+            {
+                RestartCurrentLevel();
+                return;
+            }
+            if (IsDailyChallenge)
+            {
+                if (MainGameInstance.Instance.Economy.DailyAttempts(DateTime.Today) == 0)
+                {
+                    m_hud?.OfferDailyAttempt(RestartLevel);
+                    return;
+                }
+            }
+            else if (!CheckCampaignAccess(RestartLevel))
+            {
+                return;
+            }
+            m_retryPending = true;
+            MainGameInstance.Instance.ShowInterstitial(() =>
+            {
+                m_retryPending = false;
+                if (this && m_lifetime != null && m_battleManager.ShikakuModel == failed)
+                {
+                    RestartCurrentLevel();
+                }
+            });
+        }
+
+        private void RestartCurrentLevel()
+        {
             if (IsDailyChallenge)
             {
                 StartDailyChallenge(false);
@@ -230,25 +274,65 @@ namespace MainScene
             }
         }
 
-        public void StartDailyChallenge(bool restore = true)
+        private bool CheckCampaignAccess(Action retry)
         {
-            StartDailyAsync(restore).Forget(exception => Debug.LogException(exception, this));
+            if (IsPlaytesting)
+            {
+                return true;
+            }
+
+            var wallet = MainGameInstance.Instance.Economy;
+            wallet.RefreshStamina();
+            if (wallet.CampaignChallengeActive || wallet.Stamina > 0)
+            {
+                return true;
+            }
+            m_hud?.OfferStamina(retry);
+            return false;
         }
 
-        private async UniTask StartDailyAsync(bool restore)
+        public bool TryActivateCampaign(Action retry)
         {
-            if (m_isStarting || IsPlaytesting)
+            var wallet = MainGameInstance.Instance.Economy;
+            if (IsPlaytesting || wallet.CampaignChallengeActive)
+            {
+                return true;
+            }
+            if (!CheckCampaignAccess(retry) || !wallet.TryBeginCampaignChallenge())
+            {
+                return false;
+            }
+            m_battleManager.Save();
+            return true;
+        }
+
+        public void StartDailyChallenge(bool restore = true)
+        {
+            if (m_isStarting || m_retryPending || IsPlaytesting)
             {
                 return;
             }
 
+            bool wasDaily = IsDailyChallenge;
             m_isStarting = true;
             try
             {
-                var data = ShikakuCampaign.CreateDaily(DateTime.Now);
+                var date = DateTime.Today;
+                var data = ShikakuCampaign.CreateDaily(date, m_battleManager.DailyProgress.Data.resume);
                 IsDailyChallenge = true;
-                await m_battleManager.NormalGameStart(data, m_shikakuController, m_lifetime.Token, restore, true);
+                if (!m_battleManager.TryStartDaily(data, m_shikakuController, m_lifetime.Token, date, restore))
+                {
+                    IsDailyChallenge = wasDaily;
+                    m_hud?.OfferDailyAttempt(() => StartDailyChallenge(restore));
+                    return;
+                }
+                m_hud?.HideHome();
                 m_hud?.Refresh();
+            }
+            catch (Exception exception)
+            {
+                IsDailyChallenge = wasDaily;
+                Debug.LogException(exception, this);
             }
             finally
             {
@@ -260,7 +344,7 @@ namespace MainScene
         {
             if (IsDailyChallenge)
             {
-                StartLevel(m_campaignIndex, true);
+                StartLevelAsync(m_campaignIndex, true, true).Forget(exception => Debug.LogException(exception, this));
             }
         }
 

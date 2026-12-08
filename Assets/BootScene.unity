@@ -578,6 +578,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2018738047}
   - component: {fileID: 2018738048}
+  - component: {fileID: 2018738049}
   m_Layer: 0
   m_Name: MainGameInstance
   m_TagString: Untagged
@@ -612,11 +613,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 65bd35d915baa8f4781793656e947a40, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_audioMixer:
-    m_AssetGUID: aeebf2468cc15e34b9077555bb8082fc
-    m_SubObjectName: 
-    m_SubObjectType: 
-    m_EditorAssetChanged: 1
+  m_ttAdManager: {fileID: 2018738049}
+  rewardedVideoAdUnitId: 23ne1ie7p62k1eb0i8
+  interstitialAdUnitId: 6d8bmaj8bb56am0875
+  m_staminaCapacity: 5
+  m_staminaRecoveryMinutes: 30
+--- !u!114 &2018738049
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2018738046}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f47373da1a0d07e47a1646ce7651d48a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  CanShowInterstitialAd: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

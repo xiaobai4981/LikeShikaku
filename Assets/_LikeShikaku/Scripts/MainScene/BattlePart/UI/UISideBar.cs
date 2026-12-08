@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using Core.UI;
 using TMPro;
 using UnityEngine;
@@ -16,7 +15,6 @@ namespace MainScene.BattlePart.UI
             public override string GetPrefabPath() => "Assets/_LikeShikaku/Content/MainScene/BattlePart/Prefabs/UISideBar.prefab";
         }
 
-        private const int RewardCoins = 500;
         private RectTransform m_panel;
         private Button m_reward;
         private TextMeshProUGUI m_caption;
@@ -53,6 +51,7 @@ namespace MainScene.BattlePart.UI
 
         public override void OnOpen(object data)
         {
+            m_pending = false;
             MainGameInstance.Instance.SidebarChanged += Refresh;
             Refresh();
             var content = m_panel.Find("Viewport/Content");
@@ -62,15 +61,17 @@ namespace MainScene.BattlePart.UI
 
         private bool ClaimedToday()
         {
-            var stamp = MainGameInstance.Instance.LocalUserData.lastGetSideBarGiftTime;
-            return DateTime.TryParseExact(stamp, "yyyy.MM.dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var previous) && previous.Date >= DateTime.Today;
+            return MainGameInstance.Instance.Economy.SidebarClaimed(DateTime.Today);
         }
 
         private void Refresh()
         {
             bool claimed = ClaimedToday();
-            m_caption.text = claimed ? "今日已领取" : MainGameInstance.Instance.IsSideBarEnter ? "领取奖励" : "去到侧边栏";
+            m_caption.text = claimed ? "今日已领取" : "去到侧边栏";
+            if (claimed)
+            {
+                m_detail.text = $"今日已领取 {GameEconomy.SidebarCoins} 金币。";
+            }
             m_reward.interactable = !claimed && !m_pending;
         }
 
@@ -81,16 +82,6 @@ namespace MainScene.BattlePart.UI
                 return;
             }
             var game = MainGameInstance.Instance;
-            if (game.IsSideBarEnter)
-            {
-                var data = game.LocalUserData;
-                data.coin = Math.Min(data.coin, long.MaxValue - RewardCoins) + RewardCoins;
-                data.lastGetSideBarGiftTime = DateTime.Today.ToString("yyyy.MM.dd", CultureInfo.InvariantCulture);
-                game.AddUploadQueue(data);
-                m_detail.text = "已领取 500 金币。";
-                Refresh();
-                return;
-            }
             m_pending = true;
             Refresh();
             var closeToken = CloseCancellationToken;

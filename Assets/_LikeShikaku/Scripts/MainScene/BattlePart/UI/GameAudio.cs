@@ -86,7 +86,7 @@ namespace MainScene.BattlePart.UI
                 m_effects.Stop();
             }
 
-            m_music.volume = .18f;
+            m_music.volume = .80f;
             if (m_started && !m_suspended && GamePreferences.Music && m_music.clip)
             {
                 if (!m_music.isPlaying)

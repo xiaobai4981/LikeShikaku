@@ -24,8 +24,6 @@ namespace MainScene.BattlePart.Manager
         private ShikakuProgressStore m_campaignProgress;
         private ShikakuProgressStore m_dailyProgress;
         private int m_notifiedVersion = -1;
-        private int m_hintRevision = -1;
-        private int m_hintStage;
         private bool m_finishNotified;
         private readonly List<RaycastResult> m_uiHits = new List<RaycastResult>();
         public BattleInputManager BattleInputManager => m_battleInputManager;
@@ -33,6 +31,7 @@ namespace MainScene.BattlePart.Manager
         public ShikakuSimulation ShikakuSimulation => m_shikakuSimulation;
         public ShikakuProgressStore Progress => m_progress;
         public ShikakuProgressStore CampaignProgress => m_campaignProgress;
+        public ShikakuProgressStore DailyProgress => m_dailyProgress;
 
         public E_BattleStatus battleStatus = E_BattleStatus.Home;
         public event Action<BattleChangedEvent> Changed;
@@ -50,14 +49,34 @@ namespace MainScene.BattlePart.Manager
             return NormalGameStart(config.ToData(), controller, ct, true);
         }
 
-        public UniTask NormalGameStart(ShikakuLevelData data, ShikakuController controller, CancellationToken ct, bool restore = false, bool daily = false)
+        public UniTask NormalGameStart(ShikakuLevelData data, ShikakuController controller, CancellationToken ct, bool restore = false, bool prepareOnly = false)
         {
             ct.ThrowIfCancellationRequested();
             // 先验证下一关的数据，再清理当前关卡。
             var nextModel = new ShikakuModel(data);
-            var nextProgress = daily ? m_dailyProgress : m_campaignProgress;
-            var saved = restore ? nextProgress.Data.resume : null;
+            var saved = restore ? m_campaignProgress.Data.resume : null;
             bool restored = saved != null && nextModel.Restore(saved);
+            OpenBattle(nextModel, controller, m_campaignProgress, restored, prepareOnly);
+            return UniTask.CompletedTask;
+        }
+
+        public bool TryStartDaily(ShikakuLevelData data, ShikakuController controller, CancellationToken ct, DateTime date, bool restore)
+        {
+            ct.ThrowIfCancellationRequested();
+            var nextModel = new ShikakuModel(data);
+            bool restored = restore && nextModel.Restore(m_dailyProgress.Data.resume);
+            if (!restored && MainGameInstance.Instance.Economy.DailyAttempts(date) == 0)
+            {
+                return false;
+            }
+            OpenBattle(nextModel, controller, m_dailyProgress, restored, false, restored ? (DateTime?)null : date);
+            return true;
+        }
+
+        private void OpenBattle(ShikakuModel nextModel, ShikakuController controller, ShikakuProgressStore nextProgress,
+            bool restored, bool prepareOnly, DateTime? dailyAttemptDate = null)
+        {
+            var data = nextModel.Level;
             Clear();
             m_progress = nextProgress;
             battleStatus = E_BattleStatus.Loading;
@@ -78,18 +97,29 @@ namespace MainScene.BattlePart.Manager
                 m_battleInputManager.EnterGameplay();
                 m_finishNotified = false;
                 m_notifiedVersion = -1;
-                m_hintRevision = -1;
-                m_hintStage = 0;
                 string notice = restored ? "已恢复上次布阵。" : data.briefing ?? "依将令列阵。";
                 string hiddenTip = ShikakuNames.HiddenAreaTip(data);
                 nextModel.SetNotice(hiddenTip == null ? notice : notice + "\n" + hiddenTip);
-                NotifyIfChanged();
+                if (prepareOnly)
+                {
+                    nextModel.Pause(true);
+                }
                 SyncPresentation();
-                return UniTask.CompletedTask;
+                if (dailyAttemptDate is DateTime attemptDate && !MainGameInstance.Instance.Economy.TrySpendDailyAttempt(attemptDate))
+                {
+                    throw new InvalidOperationException("每日挑战次数不足。");
+                }
+                if (!prepareOnly && IsCampaignBattle && !m_gameMode.IsPlaytesting
+                    && (nextModel.Status == E_ShikakuPlayStatus.Playing || nextModel.Status == E_ShikakuPlayStatus.Paused)
+                    && !MainGameInstance.Instance.Economy.TryBeginCampaignChallenge())
+                {
+                    throw new InvalidOperationException("体力不足，无法开始闯关。");
+                }
+                NotifyIfChanged();
             }
             catch
             {
-                Clear();
+                ClearBattleObjects();
                 throw;
             }
         }
@@ -145,7 +175,7 @@ namespace MainScene.BattlePart.Manager
         public void Hint()
         {
             var model = m_shikakuModel;
-            if (model == null || model.Status != E_ShikakuPlayStatus.Playing)
+            if (model == null || model.Status != E_ShikakuPlayStatus.Playing || model.RemainingHints == 0 || model.HintRectangle.HasValue)
             {
                 return;
             }
@@ -159,53 +189,21 @@ namespace MainScene.BattlePart.Manager
                 return;
             }
 
-            var remaining = solved.solutions[0].FindAll(r =>
+            foreach (var rect in solved.solutions[0])
             {
-                foreach (var placed in model.Regions)
+                // 求解时已保留玩家的军阵，只提示还未部署的矩形。
+                if (model.RegionAt(new GridCell(rect.top, rect.left)) >= 0)
                 {
-                    if (placed.Equals(r))
-                    {
-                        return false;
-                    }
+                    continue;
                 }
-
-                return true;
-            });
-            if (remaining.Count == 0)
-            {
+                if (model.UseHint())
+                {
+                    model.SetHint(rect, "已标出一个可行矩形，请自行拖动部署。");
+                    NotifyIfChanged();
+                    SyncPresentation();
+                }
                 return;
             }
-
-            if (m_hintRevision != model.Revision)
-            {
-                m_hintRevision = model.Revision;
-                m_hintStage = 0;
-            }
-
-            m_hintStage = Math.Min(3, m_hintStage + 1);
-            model.UseHint();
-            var rect = remaining[0];
-            var clue = model.Level.clues.Find(x => rect.Contains(x.cell));
-            if (m_hintStage == 1)
-            {
-                string hiddenTip = clue.hideArea ? ShikakuNames.HiddenAreaTip(model.Level) : null;
-                string formationTip = model.Level.requireArcherSupport
-                    ? ShikakuNames.FormationIdea(model.Level.formation) + " 先考虑哪支步阵或枪阵能与弓阵共边，再比较数字的长宽组合。"
-                    : "从棋盘外沿的将令入手，列出数字的长宽组合。";
-                model.SetHint(null, "孔明：" + (hiddenTip ?? formationTip));
-            }
-            else if (m_hintStage == 2)
-            {
-                string order = clue.hideArea ? "? 将令" : $"将令（{clue.area} 格）";
-                model.SetHint(null, $"留意第 {clue.cell.row + 1} 行、第 {clue.cell.col + 1} 列的{ShikakuNames.Unit(clue.unit)}兵{order}。");
-            }
-            else
-            {
-                model.SetHint(rect, "已标出一个可行矩形，请自行拖动部署。");
-            }
-
-            NotifyIfChanged();
-            SyncPresentation();
         }
 
         public void Tick()
@@ -316,10 +314,24 @@ namespace MainScene.BattlePart.Manager
             }
         }
 
+        private bool IsCampaignBattle => m_progress == m_campaignProgress;
+
+        public void ExitCampaignChallenge()
+        {
+            if (IsCampaignBattle && !m_gameMode.IsPlaytesting && MainGameInstance.Instance.Economy.EndCampaignChallenge())
+            {
+                Save();
+            }
+        }
+
         public void Save()
         {
             if (m_shikakuModel != null)
             {
+                if (IsCampaignBattle && !m_gameMode.IsPlaytesting && m_shikakuModel.Status == E_ShikakuPlayStatus.Lost)
+                {
+                    MainGameInstance.Instance.Economy.EndCampaignChallenge();
+                }
                 m_progress?.Save(m_shikakuModel);
             }
         }
@@ -327,6 +339,11 @@ namespace MainScene.BattlePart.Manager
         public void Clear()
         {
             Save();
+            ClearBattleObjects();
+        }
+
+        private void ClearBattleObjects()
+        {
             m_shikakuSimulation?.CancelSelection();
             m_battleInputManager?.Clear();
             m_shikakuController?.ClearMap();

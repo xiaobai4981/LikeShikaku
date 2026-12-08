@@ -14,13 +14,13 @@ namespace MainScene.BattlePart.UI
         private MainSceneGameMode m_mode;
         private GameObject m_eventObject;
         private RectTransform m_safe;
+        private RectTransform m_homeSafePanel;
         private RectTransform m_chapter;
         private RectTransform m_battlePanel;
         private TextMeshProUGUI m_title;
         private TextMeshProUGUI m_campaignCaption;
         private Image m_progressFill;
         private Color m_progressColor;
-        private TextMeshProUGUI m_status;
         private TextMeshProUGUI m_lesson;
         private TextMeshProUGUI m_message;
         private Button m_undo;
@@ -34,10 +34,10 @@ namespace MainScene.BattlePart.UI
         {
             m_mode = gameMode;
             m_safe = Node<RectTransform>(transform, "SafeArea");
+            m_homeSafePanel = Node<RectTransform>(Node<RectTransform>(transform, "Home"), "Parchment");
             m_chapter = Node<RectTransform>(m_safe, "Chapter");
             m_battlePanel = Node<RectTransform>(m_safe, "BattlePanel");
             m_title = Node<TextMeshProUGUI>(m_safe, "BattleTitle");
-            m_status = Node<TextMeshProUGUI>(m_safe, "Status");
             m_lesson = Node<TextMeshProUGUI>(m_safe, "Lesson");
             m_message = Node<TextMeshProUGUI>(m_safe, "Message");
             m_campaignCaption = Node<TextMeshProUGUI>(m_safe, "CampaignCaption");
@@ -45,8 +45,9 @@ namespace MainScene.BattlePart.UI
             m_progressColor = m_progressFill.color;
             m_undo = Wire(m_chapter, "Undo", () => m_mode.BattleManager.Undo());
             m_pause = Wire(m_chapter, "PauseButton", m_mode.TogglePause);
-            m_hint = Wire(m_battlePanel, "Hint", () => m_mode.BattleManager.Hint());
+            m_hint = Wire(m_battlePanel, "Hint", HintOrOffer);
             m_skip = Wire(m_battlePanel, "Skip", () => m_mode.BattleManager.SkipTutorial());
+            PrepareCombatLabels();
             if (!EventSystem.current)
             {
                 m_eventObject = new GameObject("BattleEventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -55,6 +56,7 @@ namespace MainScene.BattlePart.UI
             }
 
             m_mode.BattleManager.Changed += OnChanged;
+            PrepareEconomyPanel();
             RefreshSafeArea();
             Refresh();
         }
@@ -73,9 +75,8 @@ namespace MainScene.BattlePart.UI
 
             var model = m_mode.BattleManager.ShikakuModel;
             m_title.text = model.Level.title;
-            m_campaignCaption.text = m_mode.IsDailyChallenge
-                ? ShikakuNames.FormationIdea(model.Level.formation)
-                : ShikakuCampaign.Chapter(m_mode.CurrentLevelIndex) + "  ·  " + (m_mode.CurrentLevelIndex + 1) + " / " + m_mode.Campaign.Count;
+            m_campaignCaption.gameObject.SetActive(!m_mode.IsDailyChallenge);
+            m_campaignCaption.text = ShikakuCampaign.Chapter(m_mode.CurrentLevelIndex);
             float progress = model.CoveredArea / (float)model.Level.AvailableArea;
             if (!m_showingHome && m_presentedModel == model && progress > m_targetProgress && !GamePreferences.ReducedMotion)
             {
@@ -92,15 +93,7 @@ namespace MainScene.BattlePart.UI
                 MenuMotion.Play(m_battlePanel, m_battlePanel, 18, 1);
                 m_mode.ShikakuController.PlayBoardEntrance();
             }
-            m_status.text = $"还需 {model.Level.AvailableArea - model.CoveredArea} 格 · 将令 {model.Regions.Count}/{model.Level.clues.Count}";
-            if (model.Level.maximumErrors > 0)
-            {
-                m_status.text += $" · 容错 {Math.Max(0, model.Level.maximumErrors - model.Errors)}/{model.Level.maximumErrors}";
-            }
-            else if (model.Errors > 0)
-            {
-                m_status.text += $" · 失误 {model.Errors}";
-            }
+            RefreshCombatLabels(model);
             m_lesson.gameObject.SetActive(model.InLesson);
             m_lesson.text = model.InLesson ? "孔明：" + model.CurrentLesson.text : "";
             m_message.text = model.Status == E_ShikakuPlayStatus.Won ? $"布阵成功！本关 {model.Stars} 星。" : model.Status == E_ShikakuPlayStatus.Lost ? "军令用尽，可以重新布阵。" : model.Status == E_ShikakuPlayStatus.Paused ? "已暂停，点击继续布阵。" : model.LastMessage;
@@ -113,7 +106,6 @@ namespace MainScene.BattlePart.UI
             m_undo.interactable = model.CanUndo;
             m_hint.interactable = playable;
             m_pause.interactable = (playable || model.Status == E_ShikakuPlayStatus.Paused);
-            m_pause.GetComponentInChildren<TextMeshProUGUI>().text = model.Status == E_ShikakuPlayStatus.Paused ? "继续" : "暂停";
             m_skip.gameObject.SetActive(model.InLesson && playable);
             RefreshMenus();
         }
@@ -131,6 +123,14 @@ namespace MainScene.BattlePart.UI
             }
 
             UpdatePresentation();
+            if (m_showingHome || m_staminaAd)
+            {
+                RefreshStaminaCountdown();
+            }
+            if ((m_showingHome || (m_economyOverlay && m_economyDailyAttempts.isActiveAndEnabled)) && m_dailyAttemptsDate != DateTime.Today)
+            {
+                RefreshDailyAttempts();
+            }
             var model = m_mode.BattleManager?.ShikakuModel;
             if (model == null)
             {
@@ -159,8 +159,13 @@ namespace MainScene.BattlePart.UI
                 return;
             }
 
-            m_safe.anchorMin = new Vector2(m_lastSafe.xMin / Screen.width, m_lastSafe.yMin / Screen.height);
-            m_safe.anchorMax = new Vector2(m_lastSafe.xMax / Screen.width, m_lastSafe.yMax / Screen.height);
+            var min = new Vector2(m_lastSafe.xMin / Screen.width, m_lastSafe.yMin / Screen.height);
+            var max = new Vector2(m_lastSafe.xMax / Screen.width, m_lastSafe.yMax / Screen.height);
+            m_safe.anchorMin = min;
+            m_safe.anchorMax = max;
+            PlaceHudRect(m_homeSafePanel, min.x, min.y, max.x, max.y);
+            FitCombatRow(m_combatProgressRow);
+            FitCombatRow(m_combatWalletRow);
         }
 
         public void Unbind()
@@ -168,6 +173,10 @@ namespace MainScene.BattlePart.UI
             if (m_mode && m_mode.BattleManager != null)
             {
                 m_mode.BattleManager.Changed -= OnChanged;
+            }
+            if (MainGameInstance.Instance && MainGameInstance.Instance.Economy != null)
+            {
+                Wallet.Changed -= RefreshWallet;
             }
 
             if (m_eventObject)

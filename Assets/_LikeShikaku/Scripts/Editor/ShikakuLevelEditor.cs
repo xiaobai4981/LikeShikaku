@@ -142,7 +142,13 @@ namespace LikeShikaku.Editor
             EditorGUILayout.PropertyField(serialized.FindProperty("formation"), new GUIContent("阵法主题"));
             EditorGUILayout.PropertyField(serialized.FindProperty("requireArcherSupport"), new GUIContent("弓阵护卫"));
             EditorGUILayout.HelpBox("弓阵护卫：每支弓阵与任意步阵或枪阵共边，角接不算。一支护卫可保护多支弓阵。主题只描述布局意图，不限制固定形状。", MessageType.None);
-            EditorGUILayout.PropertyField(serialized.FindProperty("maximumErrors"), new GUIContent("容错次数（0 不限）"));
+            var errors = serialized.FindProperty("maximumErrors");
+            EditorGUI.BeginChangeCheck();
+            int errorLimit = EditorGUILayout.IntSlider("容错次数", errors.intValue >= 3 ? 3 : 2, 2, 3);
+            if (EditorGUI.EndChangeCheck())
+            {
+                errors.intValue = errorLimit;
+            }
             if (serialized.ApplyModifiedProperties())
             {
                 Invalidate();

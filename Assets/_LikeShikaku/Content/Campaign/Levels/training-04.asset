@@ -33,21 +33,24 @@ MonoBehaviour:
   requireArcherSupport: 0
   maximumErrors: 0
   lessons:
-  - text: "\u5148\u90e8\u7f72\u8fd9\u9053\u516d\u683c\u5c06\u4ee4\u3002\u5408\u6cd5\u519b\u9635\u4e5f\u53ef\u4ee5\u64a4\u56de\u8c03\u6574\u3002"
+  - text: "\u6309\u56fe\u6846\u51fa\u516d\u683c\uff0c\u5148\u90e8\u7f72\u8fd9\u652f\u519b\u9635\u3002"
+    guide: 1
     action: 0
     hasTarget: 1
     target:
       row: 1
       col: 0
     expectedFailure: 0
-  - text: "\u70b9\u51fb\u521a\u90e8\u7f72\u7684\u9635\u5730\u64a4\u56de\u6574\u652f\u90e8\u961f\uff0c\u64a4\u56de\u4e0d\u6263\u6b21\u6570\u3002"
+  - text: "\u70b9\u4e00\u4e0b\u8fd9\u652f\u519b\u9635\uff0c\u6574\u652f\u90e8\u961f\u5c31\u4f1a\u64a4\u56de\u3002"
+    guide: 1
     action: 1
     hasTarget: 1
     target:
       row: 1
       col: 0
     expectedFailure: 0
-  - text: "\u518d\u90e8\u7f72\u8fd9\u9053\u5c06\u4ee4\uff0c\u7ee7\u7eed\u5b8c\u6210\u68cb\u76d8\u3002"
+  - text: "\u91cd\u65b0\u90e8\u7f72\u8fd9\u652f\u519b\u9635\uff0c\u518d\u5b8c\u6210\u5269\u4e0b\u7684\u683c\u5b50\u3002"
+    guide: 1
     action: 0
     hasTarget: 1
     target:
